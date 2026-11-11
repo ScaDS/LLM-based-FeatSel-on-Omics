@@ -3,7 +3,7 @@ Model registry: display labels, families, parameter counts and the fixed plottin
 
 Keys are model tokens as they appear in response filenames: the provider model id
 after the last "/", with every non-alphanumeric character removed
-(e.g. "mistralai/ministral-8b-2512" -> "ministral8b2512"). A new model only needs
+(e.g. "google/gemma-4-31B-it" -> "gemma431Bit"). A new model only needs
 an entry here to get a label, a colour family and a place in every figure.
 
 params_b is the total parameter count in billions (None for closed models, which
@@ -15,30 +15,24 @@ from typing import Dict, Iterable, List, Optional, Tuple
 
 MODELS: Dict[str, dict] = {
     # token                      label                  family      params_b  size label
-    "ministral3b2512":           dict(label="Ministral 3B",        family="mistral",  params_b=3,     size_label="Ministral 3B"),
-    "ministral8b2512":           dict(label="Ministral 8B",        family="mistral",  params_b=8,     size_label="Ministral 8B"),
-    "ministral14b2512":          dict(label="Ministral 14B",       family="mistral",  params_b=14,    size_label="Ministral 14B"),
-    "mistralsmall3224binstruct": dict(label="Mistral Small 3.2",   family="mistral",  params_b=24,    size_label="Mistral Small 3.2 (24B)"),
-    "mistrallarge2512":          dict(label="Mistral Large 3",     family="mistral",  params_b=675,   size_label="Mistral Large 3 (675B)"),
     # Gemma 4: E2B/E4B totals include per-layer embeddings; 26B-A4B is MoE (3.8B active)
     "gemma4e2b":                 dict(label="Gemma 4 E2B",         family="gemma",    params_b=5.1,   size_label="Gemma 4 E2B (5.1B)"),
     "gemma4e4b":                 dict(label="Gemma 4 E4B",         family="gemma",    params_b=8.0,   size_label="Gemma 4 E4B (8B)"),
+    # Planned: Gemma 4 12B. The key must equal the filename token, i.e. model_token() of the
+    # provider id ("gemma4:12b" -> "gemma412b", "google/gemma-4-12B-it" -> "gemma412Bit").
+    # "gemma412b":               dict(label="Gemma 4 12B",         family="gemma",    params_b=12,    size_label="Gemma 4 12B"),
     "gemma426BA4Bit":            dict(label="Gemma 4 26B-A4B",     family="gemma",    params_b=25.2,  size_label="Gemma 4 26B-A4B"),
     "gemma431Bit":               dict(label="Gemma 4 31B",         family="gemma",    params_b=30.7,  size_label="Gemma 4 31B"),
-    "Llama3370BInstruct":        dict(label="Llama 3.3 70B",       family="llama",    params_b=70,    size_label="Llama 3.3 70B"),
     "Qwen3827B":                 dict(label="Qwen 3.8 27B",        family="qwen",     params_b=27,    size_label="Qwen 3.8 27B"),
     "GLM53Flash":                dict(label="GLM 5.3 Flash",       family="glm",      params_b=320,   size_label="GLM 5.3 Flash (320B)"),
     "MiniMaxM3":                 dict(label="MiniMax M3",          family="minimax",  params_b=428,   size_label="MiniMax M3 (428B)"),
     "DeepSeekV41Flash":          dict(label="DeepSeek V4.1 Flash", family="deepseek", params_b=748,   size_label="DeepSeek V4.1 Flash (748B)"),
-    "gemini3flashpreview":       dict(label="Gemini 3 Flash",      family="gemini",   params_b=None,  closed_rank=1),
     "gemini31propreview":        dict(label="Gemini 3.1 Pro",      family="gemini",   params_b=None,  closed_rank=2),
 }
 
 # Family blocks in plotting order (closed models last); legend name and HLS hue.
 FAMILIES: Dict[str, Tuple[str, float]] = {
-    "mistral":  ("Mistral",  0.60),
     "gemma":    ("Gemma 4",  0.36),
-    "llama":    ("Llama",    0.07),
     "qwen":     ("Qwen",     0.78),
     "glm":      ("GLM",      0.97),
     "minimax":  ("MiniMax",  0.49),

@@ -20,9 +20,8 @@ results/
 │   ├── skipped_cells.csv         datasets not evaluated and why
 │   └── run_info.json             settings and package versions
 ├── figures/{main,supplement,tables}/   notebook outputs (PNG + PDF, source tables as CSV)
-├── notebooks/                    executed copies of the notebooks
 └── logs/                         phase 1 failed requests, run logs
 ```
 
 Response filename: `{model}{prompt_id}{k}{repeat}_{Cancer-Type}_{TARGET}_{dd_mm_YYYY_HH_MM_SS}.json`
-(e.g. `ministral8b2512pancancerdatamodalitymeta202_Seminoma_PATH-M-STAGE_...json` = k 20, repeat 2).
+(e.g. `gemma431Bitpancancerdatamodalitymeta201_Seminoma_PATH-N-STAGE_...json` = k 20, repeat 1).

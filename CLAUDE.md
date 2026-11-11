@@ -10,7 +10,7 @@ pip install -e ".[notebooks]"
 make check-data                       # inputs present?
 make response-analysis                # phase 2a, ~30 s
 make evaluation                       # phase 2b, ~10-20 min on 8 cores
-make figures                          # executes notebooks/ -> results/figures/
+make figures                          # executes notebooks/ in place (outputs are committed) -> results/figures/
 make inference-dry                    # phase 1 plan; never run `make inference` to "check" something (costs money)
 ```
 

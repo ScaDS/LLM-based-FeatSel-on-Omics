@@ -4,8 +4,8 @@ Response files: naming, metadata and gene-list parsing.
 Filename convention (shared by the archived corpus and new phase 1 runs):
 
     {model_token}{prompt_id}{k}{repeat}_{Cancer-Type}_{TARGET-WITH-HYPHENS}_{dd_mm_YYYY_HH_MM_SS}.json
-    e.g. ministral8b2512pancancerdatamodalitymeta202_Seminoma_PATH-M-STAGE_28_03_2026_10_01_02.json
-         -> model ministral8b2512, k = 20, repeat = 2
+    e.g. gemma431Bitpancancerdatamodalitymeta201_Seminoma_PATH-N-STAGE_06_08_2026_05_43_49.json
+         -> model gemma431Bit, k = 20, repeat = 1
 
 Responses written by this package additionally carry a "request_meta" block with
 the same facts (and the prompt text), which takes precedence over the filename.

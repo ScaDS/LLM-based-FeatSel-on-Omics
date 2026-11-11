@@ -7,9 +7,9 @@ feature names. The selected genes are then evaluated by cross-validated AUC on
 TCGA RNA-seq data and compared with random genes, a data-driven forward selection
 and expert-curated lists.
 
-* 16 LLMs (Mistral, Gemma 4, Llama, Qwen, GLM, MiniMax, DeepSeek and Gemini families)
+* 9 LLMs (Gemma 4, Qwen, GLM, MiniMax, DeepSeek and Gemini families)
 * 32 TCGA cancer types × 4 clinical targets (PFS status, TMB, pathological N- and M-stage)
-* k ∈ {1, 3, 5, 10, 20} genes, 3–5 independent queries per cell, 29,580 responses in total
+* k ∈ {1, 3, 5, 10, 20} genes, 3 independent queries per cell, 13,770 responses in total
 
 This repository contains the code that produces every result and figure of the
 paper from the archived LLM responses. Data and results are not in git. They are
@@ -63,7 +63,7 @@ or step by step:
 ```bash
 python -m llm_featsel.phase2a_response_analysis      # results/response_analysis/
 python -m llm_featsel.phase2b_ml_evaluation          # results/evaluation/LogisticRegression/
-make figures                                         # executes notebooks/*.ipynb
+make figures                                         # executes notebooks/*.ipynb in place
 ```
 
 All settings are in [config/experiment.yaml](config/experiment.yaml). Phase 2b is
@@ -145,16 +145,17 @@ the notebooks.
 * **Sampling is not reproducible.** LLM outputs cannot be regenerated exactly, so
   the archived responses are the primary data. Everything downstream of them is
   deterministic.
-* **Unequal repeats.** The archived corpus has 5 answers per cell for Ministral
-  3B/8B/14B, Mistral Small 3.2 and Gemma 4 31B, and 3 for all other models. All
-  answers are used by default. Set `max_repeats: 3` (both analysis sections of the
-  config) to use the first 3 answers per cell for every model. Because re-runs
-  reused repeat indices in filenames (2,054 files share an index with another
-  answer of the same cell), answers are selected by timestamp, not by index.
-* **Coverage gaps.** Seminoma × PATH_M_STAGE has responses but no dataset, so it is
-  excluded from the error analysis and the evaluation. Undifferentiated Stomach
-  Adenocarcinoma × PATH_N_STAGE was never queried for the 7 OpenRouter models
-  (Mistral family and Gemini). `make inference-dry` lists exactly these requests.
+* **Three answers per cell.** Every (model, target, cancer type, k) cell has exactly
+  3 answers. Gemma 4 31B was originally queried 5 times per cell; 2 answers per cell
+  were removed at random (seed 42) before the analysis. The deleted filenames and the
+  script are in `results/logs/response_cleanup_2026-11-11.{log,py}`. `max_repeats: 3`
+  (both analysis sections of the config) keeps models added later at 3 answers as well,
+  chosen by timestamp, not by the repeat index in the filename, because re-runs reused
+  indices (14 files share an index with another answer of the same cell).
+* **Coverage gaps.** Seminoma × PATH_M_STAGE has no dataset (only Gemini 3.1 Pro has
+  responses for it), so it is excluded from the error analysis and the evaluation.
+  Undifferentiated Stomach Adenocarcinoma × PATH_N_STAGE was never queried for
+  Gemini 3.1 Pro. `make inference-dry` lists exactly these requests.
 * **Unseeded randomness.** Phase 1 sampling and the TabPFN GPU kernels are not
   seeded.
 
@@ -170,7 +171,7 @@ src/llm_featsel/
   ml.py  hgnc.py  responses.py  data.py  models.py  seeding.py  config.py
   build_forward_selection.py  build_pubmed_counts.py   (regenerate reference inputs)
   plotting/                   figure functions used by the notebooks
-notebooks/                    01–04, one per main-text figure (+ its supplement)
+notebooks/                    01–04, one per main-text figure (+ its supplement), committed with outputs
 data/  results/               not versioned, see their README files
 ```
 

@@ -14,7 +14,7 @@ help:
 	@echo "make inference          phase 1: query LLMs (costs API money; fills gaps only)"
 	@echo "make response-analysis  phase 2a: parsing, error analysis, similarity (~30 s)"
 	@echo "make evaluation         phase 2b: ML evaluation (~10 min on 8 cores, LogisticRegression)"
-	@echo "make figures            execute all notebooks -> results/figures/ (+ executed copies in results/notebooks/)"
+	@echo "make figures            execute all notebooks in place (outputs kept) -> results/figures/"
 	@echo "make reproduce          response-analysis + evaluation + figures"
 
 install:
@@ -42,7 +42,7 @@ evaluation:
 figures:
 	@for nb in $(NOTEBOOKS); do \
 	    echo "== $$nb"; \
-	    LLMFS_CONFIG=$(CONFIG) $(PY) -m jupyter nbconvert --to notebook --execute --output-dir results/notebooks $$nb || exit 1; \
+	    LLMFS_CONFIG=$(CONFIG) $(PY) -m jupyter nbconvert --to notebook --execute --inplace --ExecutePreprocessor.record_timing=False $$nb || exit 1; \
 	done
 
 reproduce: response-analysis evaluation figures
