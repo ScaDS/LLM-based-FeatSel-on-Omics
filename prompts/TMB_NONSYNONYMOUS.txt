@@ -1,0 +1,12 @@
+You are a computational biologist specializing in transcriptomic biomarker discovery for precision oncology. Please identify a set of exactly {n_genes} human genes whose RNA expression levels (measured by RNA-seq) would optimally predict tumor mutational burden (TMB) status in {cancer_type} patients, distinguishing between TMB-high and TMB-low tumors.
+
+Your selection should prioritize genes that:
+- Show strong differential expression between aggressive and indolent {cancer_type} tumors at the transcript level
+- Include markers of proliferation, invasion, and metastatic potential detectable through expression profiling
+- Represent key nodes in prognostic gene expression signatures specific to {cancer_type}
+- Capture tumor microenvironment factors measurable through bulk RNA-seq (immune infiltration, stromal activation)
+- Have stable expression patterns that are robust to technical variation in RNA-seq experiments
+- Include both protein-coding genes and potentially relevant non-coding RNAs with prognostic value
+- Balance between individual prognostic markers and genes that work synergistically in expression-based classifiers
+
+Focus exclusively on transcriptomic features obtainable from bulk tumor RNA-seq data, avoiding genes primarily informative through mutation or copy number status. Provide your answer as a ranked list of {n_genes} genes with their official HUGO gene symbols, explaining how their expression levels relate to {cancer_type} progression and patient outcomes.

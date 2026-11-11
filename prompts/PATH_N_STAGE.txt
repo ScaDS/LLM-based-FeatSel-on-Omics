@@ -1,0 +1,12 @@
+You are a computational biologist specializing in transcriptomic biomarker discovery for precision oncology. Please identify a set of exactly {n_genes} human genes whose RNA expression levels (measured by RNA-seq) would optimally predict lymph node metastatic status in {cancer_type} patients, distinguishing between node-negative (N0) and node-positive (N1, N2, N3, etc.) tumors.
+
+Your selection should prioritize genes that:
+- Show strong differential expression between lymph node-negative and lymph node-positive {cancer_type} tumors
+- Include epithelial-mesenchymal transition (EMT) markers and regulators driving lymphatic dissemination
+- Represent key nodes in invasion and migration pathways facilitating regional spread (cell adhesion, motility, extracellular matrix remodeling)
+- Capture signatures of lymphatic invasion and lymphangiogenesis specific to {cancer_type}
+- Have expression patterns reflecting lymphatic vessel infiltration and regional metastatic potential
+- Include both markers of lymphatic tropism and genes associated with successful lymph node colonization
+- Balance between primary tumor markers predicting nodal involvement and genes activated during lymphatic spread
+
+Focus exclusively on transcriptomic features obtainable from bulk tumor RNA-seq data, prioritizing genes whose expression levels (rather than their mutation status) most reliably indicate lymph node metastatic potential and regional dissemination. Provide your answer as a ranked list of {n_genes} genes with their official HUGO gene symbols, explaining how their expression levels relate to lymphatic spread and regional nodal involvement in {cancer_type}.

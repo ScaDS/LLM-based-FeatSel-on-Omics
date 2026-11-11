@@ -1,0 +1,12 @@
+You are a computational biologist specializing in transcriptomic biomarker discovery for precision oncology. Please identify a set of exactly {n_genes} human genes whose RNA expression levels (measured by RNA-seq) would optimally predict metastatic status in {cancer_type} patients, distinguishing between non-metastatic (M0) and metastatic (M1, including M1a, M1b, etc.) tumors.
+
+Your selection should prioritize genes that:
+- Show strong differential expression between localized and metastatic {cancer_type} tumors
+- Include epithelial-mesenchymal transition (EMT) markers and regulators driving metastatic dissemination
+- Represent key nodes in invasion and migration pathways (cell adhesion, motility, extracellular matrix remodeling)
+- Capture signatures of metastatic colonization and organ tropism specific to {cancer_type}
+- Have expression patterns reflecting angiogenesis, lymphangiogenesis, and vascular invasion potential
+- Include both early metastatic drivers and genes associated with successful distant colonization
+- Balance between primary tumor markers predicting metastatic potential and genes activated during metastatic progression
+
+Focus exclusively on transcriptomic features obtainable from bulk tumor RNA-seq data, prioritizing genes whose expression levels (rather than their mutation status) most reliably indicate metastatic potential and dissemination. Provide your answer as a ranked list of {n_genes} genes with their official HUGO gene symbols, explaining how their expression levels relate to metastatic capability and distant spread in {cancer_type}.

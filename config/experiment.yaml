@@ -1,0 +1,113 @@
+# =============================================================================
+# Experiment configuration: single source of truth for every phase.
+# Relative paths are resolved against the repository root.
+# =============================================================================
+
+paths:
+  responses_dir:   results/responses          # phase 1 output, phase 2a/2b input
+  response_analysis_dir: results/response_analysis   # phase 2a output
+  evaluation_dir:  results/evaluation         # phase 2b output (one subdir per classifier)
+  figures_dir:     results/figures            # notebook output
+  logs_dir:        results/logs
+  hgnc:            data/reference/hgnc_complete_set.txt
+  pubmed_counts:   data/reference/pubmed_counts.csv
+  forward_selection: data/baselines/forward_selection.json
+  expert_selections: data/baselines/expert_gene_selections.json
+  knowledge_packs: data/knowledge_packs
+
+# -----------------------------------------------------------------------------
+# Clinical targets. Key = target column in every dataset file.
+# dataset_dir holds one file per cancer type (<Cancer_Type>.parquet); the
+# cancer-type label is the file stem with "_" -> " ".
+# -----------------------------------------------------------------------------
+targets:
+  PFS_STATUS:
+    dataset_dir: data/tcga/PFS_STATUS
+    prompt: prompts/PFS_STATUS.txt
+  TMB_NONSYNONYMOUS:
+    dataset_dir: data/tcga/TMB_NONSYNONYMOUS
+    prompt: prompts/TMB_NONSYNONYMOUS.txt
+  PATH_N_STAGE:
+    dataset_dir: data/tcga/PATH_N_STAGE
+    prompt: prompts/PATH_N_STAGE.txt
+  PATH_M_STAGE:
+    dataset_dir: data/tcga/PATH_M_STAGE
+    prompt: prompts/PATH_M_STAGE.txt
+
+# -----------------------------------------------------------------------------
+# Models queried in phase 1. Display names, families and parameter counts for
+# the figures live in src/llm_featsel/models.py (keyed by the filename token =
+# model id after the last "/", non-alphanumerics stripped).
+# provider: openrouter | scads | ollama   (see src/llm_featsel/phase1_inference.py)
+# -----------------------------------------------------------------------------
+models:
+  - {name: mistralai/ministral-3b-2512,                    provider: openrouter}
+  - {name: mistralai/ministral-8b-2512,                    provider: openrouter}
+  - {name: mistralai/ministral-14b-2512,                   provider: openrouter}
+  - {name: mistralai/mistral-small-3.2-24b-instruct,       provider: openrouter}
+  - {name: mistralai/mistral-large-2512,                   provider: openrouter}
+  - {name: gemma4:e2b,                                     provider: ollama}
+  - {name: gemma4:e4b,                                     provider: ollama}
+  - {name: google/gemma-4-26B-A4B-it,                      provider: scads}
+  - {name: google/gemma-4-31B-it,                          provider: scads}
+  - {name: meta-llama/Llama-3.3-70B-Instruct,              provider: scads}
+  - {name: Qwen/Qwen3.8-27B,                               provider: scads}
+  - {name: zai-org/GLM-5.3-Flash,                          provider: scads}
+  - {name: MiniMaxAI/MiniMax-M3,                           provider: scads}
+  - {name: deepseek-ai/DeepSeek-V4.1-Flash,                provider: scads}
+  - {name: google/gemini-3-flash-preview,                  provider: openrouter}
+  - {name: google/gemini-3.1-pro-preview,                  provider: openrouter}
+
+# -----------------------------------------------------------------------------
+# Gene counts k. The LLM is asked for k + buffer genes; evaluation keeps the
+# first k that exist as dataset columns (after HGNC symbol resolution).
+# -----------------------------------------------------------------------------
+gene_config:
+  - {n_genes: 1,  gene_buffer: 1}
+  - {n_genes: 3,  gene_buffer: 2}
+  - {n_genes: 5,  gene_buffer: 3}
+  - {n_genes: 10, gene_buffer: 5}
+  - {n_genes: 20, gene_buffer: 10}
+
+# -----------------------------------------------------------------------------
+# Phase 1: LLM inference
+# -----------------------------------------------------------------------------
+inference:
+  # Independent queries per (model, target, cancer type, k). Max 10: the repeat
+  # index is a single digit in the response filename.
+  nr_of_llm_repeats: 3
+  # Token embedded in response filenames between model and k. Change it whenever
+  # the prompt changes (e.g. when knowledge packs are switched on), so responses
+  # from different prompts never mix in one corpus.
+  prompt_id: pancancerdatamodalitymeta
+  structured_output: true
+  temperature: null          # null = provider default
+  # Optional knowledge-context packs (experimental, not used for the paper).
+  # When true, data/knowledge_packs/<TARGET>/<Cancer_Type>.md is inserted at the
+  # {knowledge_context} placeholder of the prompt (or appended if absent).
+  use_knowledge_packs: false
+
+# -----------------------------------------------------------------------------
+# Phase 2a: response analysis (no datasets or ML needed except the gene
+# universe of each dataset for the error analysis)
+# -----------------------------------------------------------------------------
+response_analysis:
+  # Use only the first max_repeats answers (by timestamp) per (model, target,
+  # cancer, k) cell; null = all. The archived corpus has 5 answers per cell for
+  # Ministral 3B/8B/14B, Mistral Small 3.2 and Gemma 4 31B, 3 for all others.
+  max_repeats: null
+  top_genes_consensus: 20
+
+# -----------------------------------------------------------------------------
+# Phase 2b: ML evaluation
+# -----------------------------------------------------------------------------
+evaluation:
+  classifier: LogisticRegression     # LogisticRegression | TabPFN
+  tabpfn_device: auto                # auto | cuda | cpu (TabPFN only)
+  seed: 42                           # all CV folds and random draws derive from it
+  nr_of_random_repeats: 15           # random gene draws per (target, cancer, k)
+  min_minority_samples: 3            # skip datasets whose minority class is smaller
+  fdr: 0.05                          # Benjamini-Hochberg FDR
+  resolve_gene_symbols: true         # map aliases / malformatted symbols via HGNC
+  max_repeats: null                  # as in response_analysis
+  n_jobs: -1                         # parallel (target, cancer) cells; -1 = all cores

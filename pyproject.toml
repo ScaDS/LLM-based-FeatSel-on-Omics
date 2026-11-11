@@ -1,0 +1,32 @@
+[build-system]
+requires = ["setuptools>=69"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "llm-featsel"
+version = "1.0.0"
+description = "Benchmark of LLMs as knowledge-driven gene selectors for cancer prognosis on TCGA RNA-seq"
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = [
+    "numpy>=2.0",
+    "pandas>=2.2",
+    "pyarrow>=15",
+    "scipy>=1.13",
+    "scikit-learn>=1.5",
+    "matplotlib>=3.9",
+    "pyyaml>=6.0",
+    "requests>=2.31",
+    "python-dotenv>=1.0",
+]
+
+[project.optional-dependencies]
+# Jupyter stack for the figure notebooks
+notebooks = ["jupyterlab>=4", "nbconvert>=7", "ipykernel>=6"]
+# TabPFN as an alternative classifier in phase 2b (GPU recommended)
+tabpfn = ["tabpfn>=2"]
+# Regenerating the forward-selection baseline
+fs = ["mlxtend>=0.23"]
+
+[tool.setuptools.packages.find]
+where = ["src"]
