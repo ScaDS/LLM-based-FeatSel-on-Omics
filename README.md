@@ -12,8 +12,8 @@ and expert-curated lists.
 * k ∈ {1, 3, 5, 10, 20} genes, 3 independent queries per cell, 13,770 responses in total
 
 This repository contains the code that produces every result and figure of the
-paper from the archived LLM responses. Data and results are not in git. They are
-archived at **[Zenodo DOI: TODO]**.
+paper from the archived LLM responses. Data and results are not in git; `make download`
+fetches them (see [Setup](#setup)). Final archive: **[Zenodo DOI: TODO]**.
 
 ## Pipeline
 
@@ -48,9 +48,19 @@ python -m venv .venv && source .venv/bin/activate
 pip install -e ".[notebooks]"          # extras: [tabpfn] alternative classifier, [fs] forward selection
 ```
 
-Download the archive from Zenodo and unpack it into the repository root so that
-`data/` and `results/responses/` are filled (layout in [data/README.md](data/README.md)
-and [results/README.md](results/README.md)). `make check-data` lists anything still missing.
+Then download the inputs and the archived results (about 4.8 GB + 0.2 GB):
+
+```bash
+make download            # or: make download-data / make download-results
+```
+
+This fetches two zip archives and unpacks them into `data/` and `results/`
+(layout in [data/README.md](data/README.md) and [results/README.md](results/README.md)),
+then runs `make check-data`, which lists anything still missing. Local files that
+differ from the archive are never overwritten unless you pass
+`make download DOWNLOAD_ARGS=--force`. The URLs are in the `downloads` section of
+[config/experiment.yaml](config/experiment.yaml). They currently point to Nextcloud
+shares and will be replaced by the Zenodo record.
 
 ## Reproducing the results
 
@@ -117,8 +127,12 @@ selection, expert).
 
 **Baselines.** *Forward selection*: 10 genes chosen by sequential forward selection
 on the full dataset. It is an optimistic, data-leaking upper reference, not a fair
-competitor. *Expert*: ranked lists curated by domain experts for a few
-(target, cancer type) problems, evaluated at every k up to the list length.
+competitor. *Expert*: ranked lists curated by four domain experts for 12
+(target, cancer type) problems, evaluated at every k up to the number of list genes
+found in the dataset. Where several experts answered the same problem, each list is
+evaluated on its own against the shared random null. The overview figures (4a, 5a)
+show the mean over all expert lists in one row; the supplementary line plots show
+each list separately.
 
 ## Re-running or extending Phase 1
 

@@ -7,6 +7,7 @@ RNA-seq. See README.md for methods and the figure map.
 
 ```bash
 pip install -e ".[notebooks]"
+make download                         # fetch data/ + results/ archives (URLs: config `downloads`)
 make check-data                       # inputs present?
 make response-analysis                # phase 2a, ~30 s
 make evaluation                       # phase 2b, ~10-20 min on 8 cores

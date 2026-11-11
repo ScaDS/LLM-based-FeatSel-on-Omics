@@ -33,7 +33,7 @@ from typing import Dict, List, Optional
 import requests
 from dotenv import load_dotenv
 
-from llm_featsel.config import load_config
+from llm_featsel.config import display_path, load_config
 from llm_featsel.data import list_datasets
 from llm_featsel.models import canonical_token, model_token
 from llm_featsel.responses import parse_response_filename, response_filename
@@ -325,7 +325,7 @@ def run(cfg: dict, only_missing: bool = False, dry_run: bool = False) -> None:
             if i % 50 == 0 or i == len(jobs):
                 print(f"[1] {i}/{len(jobs)} done, {failed} failed")
     if failed:
-        print(f"[1] {failed} requests failed (see {log_path}); rerun with --only-missing.")
+        print(f"[1] {failed} requests failed (see {display_path(log_path)}); rerun with --only-missing.")
 
 
 def main() -> None:

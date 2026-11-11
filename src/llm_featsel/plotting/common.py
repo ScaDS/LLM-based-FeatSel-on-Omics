@@ -18,13 +18,8 @@ def save(fig: plt.Figure, out_dir: Path, name: str, formats=("png", "pdf"), dpi:
     out_dir.mkdir(parents=True, exist_ok=True)
     for ext in formats:
         fig.savefig(out_dir / f"{name}.{ext}", bbox_inches="tight", dpi=dpi)
-    shown = out_dir / name
-    try:  # repo-relative, so executed notebooks contain no machine-specific paths
-        from ..config import repo_root
-        shown = shown.resolve().relative_to(repo_root())
-    except (ValueError, FileNotFoundError):
-        pass
-    print(f"saved {shown}.{{{','.join(formats)}}}")
+    from ..config import display_path  # repo-relative: no machine-specific paths in notebooks
+    print(f"saved {display_path(out_dir / name)}.{{{','.join(formats)}}}")
 
 
 # ---------------------------------------------------------------------------
@@ -46,11 +41,11 @@ def z_cells(summary: pd.DataFrame, ks: Optional[list] = None,
     """
     Usable z-scores (random sd > 0) of the given method types, restricted to the
     gene counts ks (default: every k). Column "row" = model token for LLMs,
-    "forward_selection" / "expert" for the baselines.
+    "forward_selection" / "expert" for the baselines (all expert lists form one row).
     """
     z = summary[summary["method_type"].isin(types) & summary["z"].notna()
                 & (summary["random_sd_auc"] > 0)].copy()
     if ks is not None:
         z = z[z["k"].isin(ks)]
-    z["row"] = z["method"]
+    z["row"] = z["method"].where(z["method_type"] == "llm", z["method_type"])
     return z

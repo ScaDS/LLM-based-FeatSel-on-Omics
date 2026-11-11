@@ -2,7 +2,7 @@
 
 Every file here is produced by the pipeline. The LLM responses are the only
 results that cannot be regenerated deterministically; they are archived
-externally (see the main README). Everything else can be rebuilt with
+externally and fetched with `make download-results` (see the main README). Everything else can be rebuilt with
 `make reproduce`.
 
 ```

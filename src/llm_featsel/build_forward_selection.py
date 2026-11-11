@@ -25,7 +25,7 @@ from sklearn.linear_model import LogisticRegression
 from sklearn.model_selection import StratifiedKFold
 from sklearn.preprocessing import StandardScaler
 
-from llm_featsel.config import load_config
+from llm_featsel.config import display_path, load_config
 from llm_featsel.data import list_datasets, load_dataset
 
 
@@ -75,7 +75,7 @@ def main() -> None:
                 result.setdefault(target, {})[cancer] = genes
                 out.parent.mkdir(parents=True, exist_ok=True)
                 out.write_text(json.dumps(result, indent=4))      # persist after every dataset
-    print(f"Saved {out}")
+    print(f"Saved {display_path(out)}")
 
 
 if __name__ == "__main__":

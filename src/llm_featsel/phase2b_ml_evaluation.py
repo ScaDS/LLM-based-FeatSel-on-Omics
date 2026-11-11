@@ -10,7 +10,9 @@ For every (target, cancer type) dataset, the same cross-validation
   forward_selection  first k genes of the precomputed forward-selection list,
                      k = 1 .. list length (data-driven upper reference)
   expert             first k available genes of a hand-curated list,
-                     k = 1 .. number of available genes (only a few problems)
+                     k = 1 .. number of available genes (only a few problems).
+                     A problem may have lists from several experts; each is
+                     evaluated on its own (method = expert name, e.g. "Expert1")
 
 Random draws cover every k any method uses, so all methods share one null.
 Each method is compared against random at the same (target, cancer, k):
@@ -44,7 +46,7 @@ import pandas as pd
 from joblib import Parallel, delayed
 from scipy.stats import false_discovery_control, mannwhitneyu
 
-from llm_featsel.config import evaluation_dir, k_grid, load_config
+from llm_featsel.config import display_path, evaluation_dir, k_grid, load_config
 from llm_featsel.data import all_datasets, cancer_key, cancer_names, load_dataset
 from llm_featsel.hgnc import cached_hgnc, resolve_gene_list
 from llm_featsel.ml import InsufficientSamplesError, cross_validated_auc, minority_count
@@ -61,7 +63,7 @@ RANDOM, LLM, FS, EXPERT = "random", "llm", "forward_selection", "expert"
 def load_forward_selection(path: Optional[Path]) -> Dict[tuple, List[str]]:
     """{(target, cancer_key): ranked genes} from {target: {cancer: [genes]}}."""
     if not path or not Path(path).is_file():
-        print(f"[2b] No forward-selection file at {path}; skipping that baseline.")
+        print(f"[2b] No forward-selection file at {display_path(path)}; skipping that baseline.")
         return {}
     raw = json.loads(Path(path).read_text(encoding="utf-8"))
     out = {}
@@ -71,26 +73,37 @@ def load_forward_selection(path: Optional[Path]) -> Dict[tuple, List[str]]:
     return out
 
 
-def load_expert_selections(path: Optional[Path]) -> Dict[tuple, dict]:
+def load_expert_selections(path: Optional[Path]) -> Dict[tuple, List[dict]]:
     """
-    {(target, cancer_key): {"expert", "genes" (ranked, upper-case)}} from
-    {target: {cancer: {"expert": str, "genes": [{"rank", "symbol", "rationale"}]}}}.
+    {(target, cancer_key): [{"expert", "genes" (ranked, upper-case)}, ...]} from
+    {target: {cancer: entry or [entry, ...]}} with
+    entry = {"expert": str, "genes": [{"rank", "symbol", "rationale"}]}.
+    A cancer type holds a single entry or a list of entries (one per expert).
     Malformed entries raise: a configured file must not be skipped silently.
     """
     if not path or not Path(path).is_file():
-        print(f"[2b] No expert file at {path}; skipping that baseline.")
+        print(f"[2b] No expert file at {display_path(path)}; skipping that baseline.")
         return {}
     raw = json.loads(Path(path).read_text(encoding="utf-8"))
     out = {}
     for target, cancers in raw.items():
-        for cancer, entry in cancers.items():
-            genes = sorted(entry["genes"], key=lambda g: int(g["rank"]))
-            symbols = [str(g["symbol"]).strip().upper() for g in genes]
-            dupes = [s for s, c in Counter(symbols).items() if c > 1]
-            if dupes:
-                raise ValueError(f"Expert list {target}/{cancer} has duplicate symbols {dupes}")
-            out[(target.upper().replace("-", "_"), cancer_key(cancer))] = dict(
-                expert=entry.get("expert", "unknown"), genes=symbols)
+        for cancer, entries in cancers.items():
+            entries = entries if isinstance(entries, list) else [entries]
+            parsed = []
+            for entry in entries:
+                name = entry.get("expert")
+                if not name or not entry.get("genes"):
+                    raise ValueError(f"Expert list {target}/{cancer} needs 'expert' and 'genes'")
+                genes = sorted(entry["genes"], key=lambda g: int(g["rank"]))
+                symbols = [str(g["symbol"]).strip().upper() for g in genes]
+                dupes = [s for s, c in Counter(symbols).items() if c > 1]
+                if dupes:
+                    raise ValueError(f"Expert list {target}/{cancer}/{name} has duplicate symbols {dupes}")
+                parsed.append(dict(expert=name, genes=symbols))
+            twice = [e for e, c in Counter(p["expert"] for p in parsed).items() if c > 1]
+            if twice:
+                raise ValueError(f"Expert(s) {twice} listed more than once for {target}/{cancer}")
+            out[(target.upper().replace("-", "_"), cancer_key(cancer))] = parsed
     return out
 
 
@@ -99,7 +112,7 @@ def load_expert_selections(path: Optional[Path]) -> Dict[tuple, dict]:
 # ---------------------------------------------------------------------------
 
 def evaluate_cell(target: str, cancer: str, path: str, llm_lists: List[dict],
-                  fs_genes: Optional[List[str]], expert: Optional[dict],
+                  fs_genes: Optional[List[str]], experts: Optional[List[dict]],
                   ks: List[int], ev: dict, hgnc_path: Optional[str]) -> dict:
     """
     All evaluations for one (target, cancer) dataset. Runs in a worker process.
@@ -150,13 +163,14 @@ def evaluate_cell(target: str, cancer: str, path: str, llm_lists: List[dict],
                 run(FS, FS, k, 0, sel)
                 fs_ks.append(k)
 
-    # Expert: drop symbols that are not columns (after resolution); genes below move up
+    # Experts, one list each: drop symbols that are not columns (after resolution);
+    # genes below move up. All experts of a problem share the random null below.
     ex_ks = []
-    if expert:
+    for expert in experts or []:
         genes, _pairs = resolve_gene_list(expert["genes"], hgnc, colset)
         available = [g for g in genes if g in colset]
         for k in range(1, len(available) + 1):
-            run(EXPERT, EXPERT, k, 0, available[:k],
+            run(expert["expert"], EXPERT, k, 0, available[:k],
                 n_missing=len(expert["genes"]) - len(available))
             ex_ks.append(k)
 
@@ -257,7 +271,7 @@ def build_tasks(cfg: dict):
             for r in grp.itertuples(index=False)]
         tasks.append(dict(target=target, cancer=cancer, path=str(path), llm_lists=llm_lists,
                           fs_genes=fs.get((target, cancer_key(cancer))),
-                          expert=ex.get((target, cancer_key(cancer))), ks=ks))
+                          experts=ex.get((target, cancer_key(cancer))), ks=ks))
     for (target, cancer) in set(by_cell) - set(datasets):
         skipped.append(dict(target=target, cancer_type=cancer, reason="no dataset file"))
     return tasks, skipped
@@ -297,11 +311,11 @@ def run(cfg: dict, n_jobs: Optional[int] = None) -> None:
     import sklearn, scipy
     (out / "run_info.json").write_text(json.dumps(dict(
         finished=datetime.now().isoformat(timespec="seconds"),
-        config=str(cfg["config_path"]), evaluation=ev,
+        config=display_path(cfg["config_path"]), evaluation=ev,
         python=platform.python_version(), numpy=np.__version__, pandas=pd.__version__,
         scikit_learn=sklearn.__version__, scipy=scipy.__version__,
     ), indent=2, default=str))
-    print(f"[2b] Done. Outputs in {out}")
+    print(f"[2b] Done. Outputs in {display_path(out)}")
 
 
 def main() -> None:

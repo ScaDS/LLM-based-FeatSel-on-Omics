@@ -25,6 +25,16 @@ def repo_root() -> Path:
     raise FileNotFoundError("Repository root not found; set LLMFS_ROOT.")
 
 
+def display_path(path) -> str:
+    """Path relative to the repository root when inside it (keeps machine-specific
+    paths out of written outputs), else unchanged."""
+    p = Path(path)
+    try:
+        return p.resolve().relative_to(repo_root()).as_posix()
+    except (ValueError, FileNotFoundError):
+        return str(p)
+
+
 def _resolve(root: Path, value: Optional[str]) -> Optional[Path]:
     if value is None or value == "":
         return None

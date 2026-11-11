@@ -16,7 +16,7 @@ import time
 
 import requests
 
-from llm_featsel.config import load_config
+from llm_featsel.config import display_path, load_config
 
 ESEARCH_URL = "https://eutils.ncbi.nlm.nih.gov/entrez/eutils/esearch.fcgi"
 REQUEST_DELAY = 0.4   # free tier: max 3 requests/s
@@ -274,7 +274,7 @@ def main() -> None:
         w = csv.DictWriter(f, fieldnames=["rank", "cancer_type", "pubmed_search_terms", "pubmed_count"])
         w.writeheader()
         w.writerows(rows)
-    print(f"Saved {out}")
+    print(f"Saved {display_path(out)}")
 
 
 if __name__ == "__main__":

@@ -19,6 +19,8 @@ from pathlib import Path
 
 import pandas as pd
 
+from llm_featsel.config import display_path
+
 
 # ---------------------------------------------------------------------------
 # Constants
@@ -66,7 +68,7 @@ class HGNCReference:
     """
 
     def __init__(self, hgnc_path: Path):
-        print(f"[HGNC] Loading reference from: {hgnc_path}")
+        print(f"[HGNC] Loading reference from: {display_path(hgnc_path)}")
         self._df = pd.read_csv(hgnc_path, sep="\t", low_memory=False, dtype=str)
         self._df.fillna("", inplace=True)
         self._build_lookups()

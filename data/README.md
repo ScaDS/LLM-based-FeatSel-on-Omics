@@ -1,21 +1,22 @@
 # data/ (not versioned)
 
-Inputs are archived externally (Zenodo / Hugging Face, see the main README) and
-must be placed here. Only this file is tracked by git.
+Inputs are archived externally and fetched with `make download-data` (see the
+main README). Only this file is tracked by git.
 
 ```
 data/
 ├── tcga/                         TCGA PanCancer Atlas RNA-seq, one file per cancer type
-│   ├── PFS_STATUS/<Cancer_Type>.parquet
-│   ├── TMB_NONSYNONYMOUS/<Cancer_Type>.parquet
-│   ├── PATH_N_STAGE/<Cancer_Type>.parquet
-│   └── PATH_M_STAGE/<Cancer_Type>.parquet
+│   ├── cancer_types_RNA_Seq_for_PFS/<Cancer_Type>.parquet                   target PFS_STATUS
+│   ├── cancer_types_RNA_Seq_for_TMB_cutoff_twothird/<Cancer_Type>.parquet   target TMB_NONSYNONYMOUS
+│   ├── cancer_types_RNA_Seq_for_N_STAGE/<Cancer_Type>.parquet               target PATH_N_STAGE
+│   └── cancer_types_RNA_Seq_for_M_STAGE/<Cancer_Type>.parquet               target PATH_M_STAGE
 ├── reference/
 │   ├── hgnc_complete_set.txt     HGNC complete set (TSV)
 │   └── pubmed_counts.csv         PubMed publications per cancer type (queried 2026-05-05)
 ├── baselines/
 │   ├── forward_selection.json    {target: {cancer type: [10 genes, selection order]}}
-│   └── expert_gene_selections.json  {target: {cancer type: {expert, genes[rank, symbol, rationale]}}}
+│   └── expert_gene_selections.json  {target: {cancer type: entry or [entry, ...]}},
+│                                     entry = {expert, genes[rank, symbol, rationale]}, one per expert
 └── knowledge_packs/              optional prompt context, <TARGET>/<Cancer_Type>.md (not used yet)
 ```
 

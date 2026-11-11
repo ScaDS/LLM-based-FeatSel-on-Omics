@@ -16,22 +16,31 @@ paths:
   knowledge_packs: data/knowledge_packs
 
 # -----------------------------------------------------------------------------
+# Archives of data/ and results/ (zip files whose top-level folder is data/ or
+# results/), fetched by `make download` (src/llm_featsel/download.py).
+# Temporary Nextcloud shares; to be replaced by the Zenodo record.
+# -----------------------------------------------------------------------------
+downloads:
+  data:    https://cloud.scadsai.uni-leipzig.de/public.php/dav/files/cJsY7kHegYQLo4g/?accept=zip
+  results: https://cloud.scadsai.uni-leipzig.de/public.php/dav/files/5JiS2JKxB5T2Z4n/?accept=zip
+
+# -----------------------------------------------------------------------------
 # Clinical targets. Key = target column in every dataset file.
-# dataset_dir holds one file per cancer type (<Cancer_Type>.parquet); the
+# dataset_dir holds one file per cancer type (folder names as in the data archive) (<Cancer_Type>.parquet); the
 # cancer-type label is the file stem with "_" -> " ".
 # -----------------------------------------------------------------------------
 targets:
   PFS_STATUS:
-    dataset_dir: data/tcga/PFS_STATUS
+    dataset_dir: data/tcga/cancer_types_RNA_Seq_for_PFS
     prompt: prompts/PFS_STATUS.txt
   TMB_NONSYNONYMOUS:
-    dataset_dir: data/tcga/TMB_NONSYNONYMOUS
+    dataset_dir: data/tcga/cancer_types_RNA_Seq_for_TMB_cutoff_twothird
     prompt: prompts/TMB_NONSYNONYMOUS.txt
   PATH_N_STAGE:
-    dataset_dir: data/tcga/PATH_N_STAGE
+    dataset_dir: data/tcga/cancer_types_RNA_Seq_for_N_STAGE
     prompt: prompts/PATH_N_STAGE.txt
   PATH_M_STAGE:
-    dataset_dir: data/tcga/PATH_M_STAGE
+    dataset_dir: data/tcga/cancer_types_RNA_Seq_for_M_STAGE
     prompt: prompts/PATH_M_STAGE.txt
 
 # -----------------------------------------------------------------------------

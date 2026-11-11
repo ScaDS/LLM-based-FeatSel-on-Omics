@@ -5,10 +5,11 @@ PY      ?= python
 CONFIG  ?= config/experiment.yaml
 NOTEBOOKS := $(wildcard notebooks/*.ipynb)
 
-.PHONY: help install check-data inference inference-dry response-analysis evaluation figures reproduce
+.PHONY: help install download download-data download-results check-data inference inference-dry response-analysis evaluation figures reproduce
 
 help:
 	@echo "make install            install the package (+ notebook extras)"
+	@echo "make download           fetch data/ and results/ archives (make download-data / download-results)"
 	@echo "make check-data         list missing inputs"
 	@echo "make inference-dry      show which LLM requests phase 1 would send"
 	@echo "make inference          phase 1: query LLMs (costs API money; fills gaps only)"
@@ -20,9 +21,20 @@ help:
 install:
 	$(PY) -m pip install -e ".[notebooks]"
 
+download:
+	$(PY) -m llm_featsel.download --config $(CONFIG) $(DOWNLOAD_ARGS)
+	@$(MAKE) --no-print-directory check-data
+
+download-data:
+	$(PY) -m llm_featsel.download --config $(CONFIG) data $(DOWNLOAD_ARGS)
+
+download-results:
+	$(PY) -m llm_featsel.download --config $(CONFIG) results $(DOWNLOAD_ARGS)
+
 check-data:
-	@for p in data/tcga/PFS_STATUS data/tcga/TMB_NONSYNONYMOUS data/tcga/PATH_N_STAGE \
-	          data/tcga/PATH_M_STAGE data/reference/hgnc_complete_set.txt \
+	@for p in data/tcga/cancer_types_RNA_Seq_for_PFS data/tcga/cancer_types_RNA_Seq_for_TMB_cutoff_twothird \
+	          data/tcga/cancer_types_RNA_Seq_for_N_STAGE data/tcga/cancer_types_RNA_Seq_for_M_STAGE \
+	          data/reference/hgnc_complete_set.txt \
 	          data/reference/pubmed_counts.csv data/baselines/forward_selection.json \
 	          data/baselines/expert_gene_selections.json results/responses; do \
 	    if [ -e $$p ]; then echo "ok       $$p"; else echo "MISSING  $$p"; fi; done

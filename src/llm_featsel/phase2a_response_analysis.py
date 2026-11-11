@@ -36,7 +36,7 @@ import numpy as np
 import pandas as pd
 
 from llm_featsel import hgnc as hgnc_mod
-from llm_featsel.config import load_config
+from llm_featsel.config import display_path, load_config
 from llm_featsel.data import all_datasets, cancer_names, gene_columns
 from llm_featsel.models import sort_models
 from llm_featsel.responses import load_corpus
@@ -210,11 +210,11 @@ def run(cfg: dict) -> None:
 
     (out / "run_info.json").write_text(json.dumps(dict(
         finished=datetime.now().isoformat(timespec="seconds"),
-        config=str(cfg["config_path"]),
+        config=display_path(cfg["config_path"]),
         n_responses=int(len(responses)),
         models=sort_models(responses["model"].unique()),
     ), indent=2))
-    print(f"[2a] Done. Outputs in {out}")
+    print(f"[2a] Done. Outputs in {display_path(out)}")
 
 
 def main() -> None:

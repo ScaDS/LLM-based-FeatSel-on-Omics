@@ -344,16 +344,16 @@ def pubmed_scatter(pts: pd.DataFrame, title: str, ylabel: str) -> plt.Figure:
 # Expert baseline
 # ---------------------------------------------------------------------------
 
-def expert_lines(summary: pd.DataFrame, experts: Dict[tuple, dict]) -> plt.Figure:
+def expert_lines(summary: pd.DataFrame) -> plt.Figure:
     """
-    One panel per expert-covered (target, cancer): mean AUC vs k for every LLM, random
-    (+-1 sd), forward selection (+-1 sd) and the expert list (+-1 sd); arrows mark
-    expert k's significantly better/worse than random (own BH family).
-    experts: {(target, cancer_key): {"expert": name, ...}} from phase 2b.
+    One panel per expert list, i.e. per (target, cancer, expert): mean AUC vs k for
+    every LLM, random (+-1 sd), forward selection (+-1 sd) and the expert list (+-1 sd);
+    arrows mark expert k's significantly better/worse than random (own BH family).
+    Experts on the same problem get separate panels with the same LLM/random/FS lines.
     """
     ex = summary[summary["method_type"] == "expert"]
-    problems = (ex[["target", "cancer_type"]].drop_duplicates()
-                  .sort_values(["target", "cancer_type"]).itertuples(index=False))
+    problems = (ex[["target", "cancer_type", "method"]].drop_duplicates()
+                  .sort_values(["target", "cancer_type", "method"]).itertuples(index=False))
     problems = list(problems)
     n_cols = min(3, len(problems))
     n_rows = (len(problems) + n_cols - 1) // n_cols
@@ -364,8 +364,9 @@ def expert_lines(summary: pd.DataFrame, experts: Dict[tuple, dict]) -> plt.Figur
     models = M.sort_models(summary.loc[summary["method_type"] == "llm", "method"].unique())
     handles = {}
 
-    for ax, (target, cancer) in zip(axes, problems):
+    for ax, (target, cancer, who) in zip(axes, problems):
         cell = summary[(summary["target"] == target) & (summary["cancer_type"] == cancer)]
+        cell = cell[(cell["method_type"] != "expert") | (cell["method"] == who)]
         er = cell[cell["method_type"] == "expert"].sort_values("k")
         n_max = int(er["k"].max())
         xs = list(range(1, n_max + 1))
@@ -393,7 +394,6 @@ def expert_lines(summary: pd.DataFrame, experts: Dict[tuple, dict]) -> plt.Figur
                 ax.annotate("↑" if r["label"] == "better" else "↓", (r["k"], r["mean_auc"]),
                             textcoords="offset points", xytext=(0, 8), ha="center",
                             fontsize=11, color="#7B3FA0", fontweight="bold")
-        who = experts.get((target, cancer_key(cancer)), {}).get("expert", "")
         ax.set_title(f"{cancer}\n{TARGET_LABELS.get(target, target)}  ({who})",
                      fontsize=9.5, fontweight="bold")
         ax.set_xlim(0.5, n_max + 0.5)
@@ -409,5 +409,5 @@ def expert_lines(summary: pd.DataFrame, experts: Dict[tuple, dict]) -> plt.Figur
     fig.suptitle("Expert-curated genes vs LLM, forward selection and random\n"
                  "(↑/↓: expert significantly better/worse than random, separate BH family)",
                  fontsize=12, fontweight="bold")
-    fig.tight_layout(rect=(0, 0.05, 1, 1))
+    fig.tight_layout(rect=(0, 0.05, 1, 1 - 0.35 / fig.get_figheight()))  # room for the suptitle
     return fig
