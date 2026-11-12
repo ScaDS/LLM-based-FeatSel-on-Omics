@@ -27,6 +27,12 @@ notebooks = ["jupyterlab>=4", "nbconvert>=7", "ipykernel>=6"]
 tabpfn = ["tabpfn>=2"]
 # Regenerating the forward-selection baseline
 fs = ["mlxtend>=0.23"]
+# Phase 1 RAG: LlamaIndex chunks and retrieves literature; embeddings stay local.
+rag = [
+    "llama-index-core>=0.12",
+    "llama-index-embeddings-huggingface>=0.4",
+    "sentence-transformers>=3.0",
+]
 
 [tool.setuptools.packages.find]
 where = ["src"]
