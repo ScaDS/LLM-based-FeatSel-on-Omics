@@ -52,7 +52,7 @@ targets:
 models:
   - {name: gemma4:e2b,                                     provider: ollama}
   - {name: gemma4:e4b,                                     provider: ollama}
-  # - {name: gemma4:12b,                                   provider: ollama}   # planned; also add it to models.py
+  - {name: gemma4:12b,                                     provider: ollama}
   - {name: google/gemma-4-26B-A4B-it,                      provider: scads}
   - {name: google/gemma-4-31B-it,                          provider: scads}
   - {name: Qwen/Qwen3.8-27B,                               provider: scads}

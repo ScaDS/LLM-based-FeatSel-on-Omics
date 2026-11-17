@@ -18,9 +18,7 @@ MODELS: Dict[str, dict] = {
     # Gemma 4: E2B/E4B totals include per-layer embeddings; 26B-A4B is MoE (3.8B active)
     "gemma4e2b":                 dict(label="Gemma 4 E2B",         family="gemma",    params_b=5.1,   size_label="Gemma 4 E2B (5.1B)"),
     "gemma4e4b":                 dict(label="Gemma 4 E4B",         family="gemma",    params_b=8.0,   size_label="Gemma 4 E4B (8B)"),
-    # Planned: Gemma 4 12B. The key must equal the filename token, i.e. model_token() of the
-    # provider id ("gemma4:12b" -> "gemma412b", "google/gemma-4-12B-it" -> "gemma412Bit").
-    # "gemma412b":               dict(label="Gemma 4 12B",         family="gemma",    params_b=12,    size_label="Gemma 4 12B"),
+    "gemma412b":                 dict(label="Gemma 4 12B",         family="gemma",    params_b=12,    size_label="Gemma 4 12B"),
     "gemma426BA4Bit":            dict(label="Gemma 4 26B-A4B",     family="gemma",    params_b=25.2,  size_label="Gemma 4 26B-A4B"),
     "gemma431Bit":               dict(label="Gemma 4 31B",         family="gemma",    params_b=30.7,  size_label="Gemma 4 31B"),
     "Qwen3827B":                 dict(label="Qwen 3.8 27B",        family="qwen",     params_b=27,    size_label="Qwen 3.8 27B"),

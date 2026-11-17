@@ -1,7 +1,7 @@
 """
 Figure 1 (overview / graphical abstract) as a hand-drawn SVG.
 
-Not data-driven: the numbers in the figure (9 LLMs, 32 cancer types, ...) are written
+Not data-driven: the numbers in the figure (10 LLMs, 32 cancer types, ...) are written
 in here and must be updated by hand when the study changes.
 
     python scripts/make_fig1_overview.py [out.svg]   # default results/figures/main/fig1_overview.svg
@@ -249,14 +249,14 @@ for i, g in enumerate(["MKI67", "ESR1", "ERBB2", "TOP2A", "PGR"]):
     text(gx + 44, y, g, 20, INK, "bold", "start", MONO)
 
 # scale of the study
-text(1180, 214, "9", 50, LLM, "bold", "start")
-text(1218, 209, "LLMs", 21, MUTED, "normal", "start")
+text(1180, 214, "10", 50, LLM, "bold", "start")
+text(1248, 209, "LLMs", 21, MUTED, "normal", "start")
 for i, name in enumerate(["gemma-color", "qwen-color", "zai", "minimax-color", "deepseek-color", "gemini-color"]):
-    lx_ = 1300 + i * 50
+    lx_ = 1334 + i * 50
     add(f'<circle cx="{lx_ + 18}" cy="{196}" r="22" fill="#FFFFFF" stroke="#DCE3EC"/>')
     logo(name, lx_ + 4, 182, 28)
-text(1300, 240, "open-weight (5–748 B parameters) and proprietary", 13, MUTED, "normal", "start")
-for sx, num, lab in [(1180, "32", "cancer types"), (1388, "4", "outcomes"), (1540, "13,770", "answers")]:
+text(1334, 240, "open-weight (5–748 B parameters) and proprietary", 13, MUTED, "normal", "start")
+for sx, num, lab in [(1180, "32", "cancer types"), (1388, "4", "outcomes"), (1540, "15,300", "answers")]:
     text(sx, 312, num, 40, LLM, "bold", "start")
     text(sx + {1: 25, 2: 49, 6: 124}[len(num)] + 12, 308, lab, 18, MUTED, "normal", "start")
 

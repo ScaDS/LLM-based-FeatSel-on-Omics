@@ -7,9 +7,9 @@ feature names. The selected genes are then evaluated by cross-validated AUC on
 TCGA RNA-seq data and compared with random genes, a data-driven forward selection
 and expert-curated lists.
 
-* 9 LLMs (Gemma 4, Qwen, GLM, MiniMax, DeepSeek and Gemini families)
+* 10 LLMs (Gemma 4, Qwen, GLM, MiniMax, DeepSeek and Gemini families)
 * 32 TCGA cancer types × 4 clinical targets (PFS status, TMB, pathological N- and M-stage)
-* k ∈ {1, 3, 5, 10, 20} genes, 3 independent queries per cell, 13,770 responses in total
+* k ∈ {1, 3, 5, 10, 20} genes, 3 independent queries per cell, 15,300 responses in total
 
 This repository contains the code that produces every result and figure of the
 paper from the archived LLM responses. Data and results are not in git; `make download`
