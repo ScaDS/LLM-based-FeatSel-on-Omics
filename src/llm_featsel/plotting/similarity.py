@@ -13,6 +13,7 @@ import numpy as np
 import pandas as pd
 
 from llm_featsel import models as M
+from llm_featsel.plotting.common import emphasize_rag
 
 
 # ---------------------------------------------------------------------------
@@ -53,6 +54,12 @@ def plot_jaccard(mat: pd.DataFrame, title: str) -> plt.Figure:
     ax.set_xticklabels(labels, rotation=40, ha="right", fontsize=11)
     ax.set_yticks(range(n))
     ax.set_yticklabels(labels, fontsize=11)
+    emphasize_rag(ax.get_xticklabels())
+    emphasize_rag(ax.get_yticklabels())
+    n_plain = sum(not M.is_rag(m) for m in mat.index)
+    if 0 < n_plain < n:   # frame the RAG block (rows) and the RAG-vs-parametric block
+        ax.axhline(n_plain - 0.5, xmin=0, xmax=1, color="black", linewidth=1.2)
+        ax.axvline(n_plain - 0.5, ymin=0, ymax=(n - n_plain) / n, color="black", linewidth=1.2)
     ax.tick_params(length=0)
     ax.spines[:].set_visible(False)
     thr = vmin + (vmax - vmin) * 0.65
@@ -80,8 +87,11 @@ def consensus_table(freq: pd.DataFrame, top_k: int = 20, target: Optional[str] =
     target given: frequency within that target; genes ranked by the summed
     frequency over models. target=None: per model, answers pooled over all
     targets; genes ranked by the unweighted mean over models (absent = 0).
+    "Avg" and the ranking use the parametric models only, so the gene list does
+    not depend on which models also have a RAG run; RAG columns sit before "Avg".
     """
     models = M.sort_models(freq["model"].unique())
+    plain = [m for m in models if not M.is_rag(m)] or models
     if target is not None:
         sub = freq[freq["target"] == target]
         piv = sub.pivot_table(index="gene", columns="model", values="norm_freq", aggfunc="sum")
@@ -89,8 +99,8 @@ def consensus_table(freq: pd.DataFrame, top_k: int = 20, target: Optional[str] =
         g = freq.groupby(["model", "gene"])[["raw_count", "total_answers"]].sum()
         piv = (g["raw_count"] / g["total_answers"]).unstack("model")
     piv = piv.reindex(columns=models).fillna(0.0)
-    piv["Avg"] = piv[models].mean(axis=1)
-    order = piv[models].sum(axis=1) if target is not None else piv["Avg"]
+    piv["Avg"] = piv[plain].mean(axis=1)
+    order = piv[plain].sum(axis=1) if target is not None else piv["Avg"]
     return piv.loc[order.sort_values(ascending=False, kind="stable").index[:top_k]]
 
 
@@ -104,6 +114,7 @@ def plot_consensus(tab: pd.DataFrame, title: str) -> plt.Figure:
     im = ax.imshow(mat * 100, cmap="YlGnBu", aspect="auto", vmin=0, vmax=vmax * 100)
     ax.set_xticks(range(n_cols))
     ax.set_xticklabels([M.label(m) for m in models] + ["Avg"], rotation=35, ha="right", fontsize=12)
+    emphasize_rag(ax.get_xticklabels())
     ax.set_yticks(range(n_genes))
     ax.set_yticklabels(tab.index, fontsize=max(10, 13 - max(0, n_genes - 20) // 5))
     fs = max(8, 10 - n_genes // 12)
@@ -115,6 +126,9 @@ def plot_consensus(tab: pd.DataFrame, title: str) -> plt.Figure:
                         color="white" if v > vmax * 0.6 else "black",
                         fontweight="bold" if j == len(models) else "normal")
     ax.axvline(len(models) - 0.5, color="black", linewidth=2.0)
+    n_plain = sum(not M.is_rag(m) for m in models)
+    if 0 < n_plain < len(models):
+        ax.axvline(n_plain - 0.5, color="black", linewidth=1.2)
     cb = plt.colorbar(im, ax=ax, fraction=0.04, pad=0.02, label="Selection frequency (%)")
     cb.ax.tick_params(labelsize=10)
     ax.set_title(title, fontsize=14, fontweight="bold", pad=10)

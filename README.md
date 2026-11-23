@@ -5,11 +5,15 @@ parametric knowledge alone? An LLM is told only the cancer type and the clinical
 target and asked for a ranked list of k genes. It never sees the data or the
 feature names. The selected genes are then evaluated by cross-validated AUC on
 TCGA RNA-seq data and compared with random genes, a data-driven forward selection
-and expert-curated lists.
+and expert-curated lists. Four of the models are additionally queried with
+retrieval-augmented generation (RAG): the prompt then also contains passages
+retrieved from cancer research publications on the task.
 
-* 10 LLMs (Gemma 4, Qwen, GLM, MiniMax, DeepSeek and Gemini families)
+* 9 LLMs (Gemma 4, Qwen, GLM, DeepSeek and Gemini families)
+* 4 of them also with RAG (Gemma 4 26B-A4B, Qwen 3.8 27B, GLM 5.3 Flash, DeepSeek V4.1 Flash)
 * 32 TCGA cancer types × 4 clinical targets (PFS status, TMB, pathological N- and M-stage)
-* k ∈ {1, 3, 5, 10, 20} genes, 3 independent queries per cell, 15,300 responses in total
+* k ∈ {1, 3, 5, 10, 20} genes, 3 independent queries per cell: 13,770 parametric and
+  5,794 RAG responses (19,564 in total)
 
 This repository contains the code that produces every result and figure of the
 paper from the archived LLM responses. Data and results are not in git; `make download`
@@ -19,6 +23,7 @@ fetches them (see [Setup](#setup)). Final archive: **[Zenodo DOI: TODO]**.
 
 ```
  prompts/ + config ──► Phase 1  LLM queries ──────────────► results/responses/*.json      (archived)
+   (+ literature)      phase1_inference_rag (RAG) ────────► results/responses_rag/<scope>/<mode>/
                                                                    │
                        Phase 2a response analysis ◄────────────────┤   no ML, ~30 s
                          parsing, error classification (HGNC),     │
@@ -26,7 +31,7 @@ fetches them (see [Setup](#setup)). Final archive: **[Zenodo DOI: TODO]**.
                                   │                                │
                                   ▼                                ▼
                        results/response_analysis/     Phase 2b ML evaluation   ~10 min, 8 cores
-                                  │                     LLM / random / forward selection / expert
+                                  │                     LLM / RAG / random / forward sel. / expert
                                   │                     cross-validated AUC, z, Mann-Whitney + BH
                                   │                                │
                                   ▼                                ▼
@@ -45,7 +50,7 @@ Python ≥ 3.11 (tested with 3.13.1 on Linux).
 git clone https://github.com/ScaDS/LLM-based-FeatSel-on-Omics.git
 cd LLM-based-FeatSel-on-Omics
 python -m venv .venv && source .venv/bin/activate
-pip install -e ".[notebooks]"          # extras: [tabpfn] alternative classifier, [fs] forward selection
+pip install -e ".[notebooks]"          # extras: [tabpfn] alternative classifier, [fs] forward selection, [rag] phase 1 RAG
 ```
 
 Then download the inputs and the archived results (about 4.8 GB + 0.2 GB):
@@ -89,14 +94,17 @@ so the results do not depend on processing order or on `n_jobs`.
 | 3b | Gene selection consensus, top 20 | 02 | `main/fig3b_gene_consensus_all_targets_top20` |
 | 4a | z-score vs random per method, target and k (incl. forward selection, expert) | 03 | `main/fig4a_overview_by_target_k` |
 | 4b | Open-weight model size vs performance | 03 | `main/fig4b_open_weight_size_scaling` |
-| 5a | z-score per cancer type and method | 04 | `main/fig5a_overview_by_cancer` |
-| 5b | PubMed research volume vs LLM performance | 04 | `main/fig5b_pubmed_scatter_all_targets` |
+| 5a | z-score per cancer type and method (14 selected cancer types) | 04 | `main/fig5a_overview_by_cancer` |
+| 5b | PubMed research volume vs performance, parametric → RAG (all cancer types) | 04 | `main/fig5b_pubmed_scatter_all_targets` |
 | S | Error shares per model/target, top 5 per model | 01 | `supplement/S_error_*`, `S_top_error_genes_*` |
 | S | Jaccard and consensus per target | 02 | `supplement/S_jaccard_*`, `S_gene_consensus_*` |
 | S | Size vs performance per target; expert line plots | 03 | `supplement/S_open_weight_size_scaling_*`, `S_expert_comparison_lines` |
-| S | Research volume vs performance per target | 04 | `supplement/S_pubmed_scatter_*` |
+| S | Fig. 5a for all cancer types; PubMed scatter over all LLMs; parametric → RAG per target | 04 | `supplement/S_overview_by_cancer_all`, `S_pubmed_scatter_*` |
 
 Each figure is also written as a CSV of the plotted values to `results/figures/tables/`.
+RAG runs appear as extra rows/columns "<model> (RAG)" in italics (their own block
+in the heatmaps); in scatter plots they share the colour of their model and are
+cross-hatched.
 
 ## Methods in brief
 
@@ -104,6 +112,13 @@ Each figure is also written as a CSV of the plotted values to `results/figures/t
 the cancer type and k + buffer genes (buffer 1/2/3/5/10 for k = 1/3/5/10/20). The
 models are asked for strict JSON output (`rank`, `hugo_gene_symbol`, `rationale`)
 with provider-default sampling. The raw provider response is stored unchanged.
+
+**RAG (Phase 1, `phase1_inference_rag`).** Same request matrix and templates. LlamaIndex
+chunks the publications collected for the task (`data/context/`, cancer type ×
+target), embeds them locally (`BAAI/bge-small-en-v1.5`) and inserts the 8 best-matching
+passages (at most one per paper) as knowledge context (`inference_rag` in the config).
+Phase 2 reads these answers as an extra condition: model token `<model>__rag`,
+method type `rag`.
 
 **Gene matching.** Symbols are upper-cased. Strings that are not dataset columns are
 mapped through HGNC (aliases, previous symbols, malformatted strings such as
@@ -122,8 +137,10 @@ minority-class samples are skipped (`skipped_cells.csv`). The null distribution
 consists of 15 random gene sets of the same k per dataset.
 z = (mean AUC − mean random AUC) / SD random AUC. Significance is tested with a
 two-sided Mann–Whitney U test on the pooled fold AUCs, with Benjamini–Hochberg
-correction at FDR 0.05 within each method family (all LLMs jointly, forward
-selection, expert).
+correction at FDR 0.05 within each method family (all LLMs jointly, all RAG runs
+jointly, forward selection, expert). The RAG runs share the random null and the CV
+splits of their dataset, so a RAG run and its parametric model are compared on
+identical folds.
 
 **Baselines.** *Forward selection*: 10 genes chosen by sequential forward selection
 on the full dataset. It is an optimistic, data-leaking upper reference, not a fair
@@ -159,13 +176,20 @@ the notebooks.
 * **Sampling is not reproducible.** LLM outputs cannot be regenerated exactly, so
   the archived responses are the primary data. Everything downstream of them is
   deterministic.
-* **Three answers per cell.** Every (model, target, cancer type, k) cell has exactly
-  3 answers. Gemma 4 31B was originally queried 5 times per cell; 2 answers per cell
+* **Three answers per cell.** Every parametric (model, target, cancer type, k) cell has
+  exactly 3 answers. Gemma 4 31B was originally queried 5 times per cell; 2 answers per cell
   were removed at random (seed 42) before the analysis. The deleted filenames and the
-  script are in `results/logs/response_cleanup_2026-11-11.{log,py}`. `max_repeats: 3`
+  script are in `results/logs/response_cleanup_2026-11-11.{log,py}`. Qwen 3.8 27B with RAG
+  had 4–6 answers per cell and was downsampled the same way
+  (`results/logs/rag_response_cleanup_2026-11-23.{log,py}`). `max_repeats: 3`
   (both analysis sections of the config) keeps models added later at 3 answers as well,
   chosen by timestamp, not by the repeat index in the filename, because re-runs reused
   indices (14 files share an index with another answer of the same cell).
+* **RAG coverage gaps.** GLM 5.3 Flash (128 cells) and DeepSeek V4.1 Flash (148 cells,
+  3 of them without any answer) have only 1–2 RAG answers in some cells; Gemma 4
+  26B-A4B in 3 cells. These cells are evaluated with the answers they have.
+* **MiniMax M3** was queried (its responses are in `results/responses/`) but is left
+  out of the analysis (`exclude_from_analysis` in the config) because it has no RAG run.
 * **Coverage gaps.** Seminoma × PATH_M_STAGE has no dataset (only Gemini 3.1 Pro has
   responses for it), so it is excluded from the error analysis and the evaluation.
   Undifferentiated Stomach Adenocarcinoma × PATH_N_STAGE was never queried for
@@ -180,6 +204,7 @@ config/experiment.yaml        all settings
 prompts/                      one prompt template per clinical target
 src/llm_featsel/
   phase1_inference.py         prompts -> LLM -> results/responses
+  phase1_inference_rag.py     the same with retrieved literature passages -> results/responses_rag
   phase2a_response_analysis.py  parsing, HGNC error classification, Jaccard, consensus
   phase2b_ml_evaluation.py    CV-AUC of LLM / random / forward selection / expert sets, z, p, q
   ml.py  hgnc.py  responses.py  data.py  models.py  seeding.py  config.py

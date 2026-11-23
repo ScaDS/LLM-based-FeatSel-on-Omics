@@ -6,6 +6,7 @@ For every (target, cancer type) dataset, the same cross-validation
 
   llm                one per (model, k, repeat): the first k genes of the LLM list
                      that are dataset columns, after optional HGNC symbol resolution
+  rag                the same for the RAG answers (method "<model>__rag")
   random             nr_of_random_repeats random draws per k (the null)
   forward_selection  first k genes of the precomputed forward-selection list,
                      k = 1 .. list length (data-driven upper reference)
@@ -18,7 +19,7 @@ Random draws cover every k any method uses, so all methods share one null.
 Each method is compared against random at the same (target, cancer, k):
 z = (mean AUC - mean random AUC) / sd random AUC, two-sided Mann-Whitney U on the
 pooled fold AUCs, Benjamini-Hochberg within each method family (all LLMs
-jointly; forward selection; expert).
+jointly; all RAG runs jointly; forward selection; expert).
 
 Outputs (paths.evaluation_dir/<classifier>/):
     scores.parquet     one row per (method, target, cancer, k, repeat, fold)
@@ -47,13 +48,14 @@ from joblib import Parallel, delayed
 from scipy.stats import false_discovery_control, mannwhitneyu
 
 from llm_featsel.config import display_path, evaluation_dir, k_grid, load_config
-from llm_featsel.data import all_datasets, cancer_key, cancer_names, load_dataset
+from llm_featsel.data import all_datasets, cancer_key, load_dataset
 from llm_featsel.hgnc import cached_hgnc, resolve_gene_list
 from llm_featsel.ml import InsufficientSamplesError, cross_validated_auc, minority_count
-from llm_featsel.responses import load_corpus
+from llm_featsel.models import is_rag
+from llm_featsel.responses import load_responses
 from llm_featsel.seeding import derive_seed
 
-RANDOM, LLM, FS, EXPERT = "random", "llm", "forward_selection", "expert"
+RANDOM, LLM, RAG, FS, EXPERT = "random", "llm", "rag", "forward_selection", "expert"
 
 
 # ---------------------------------------------------------------------------
@@ -151,7 +153,8 @@ def evaluate_cell(target: str, cancer: str, path: str, llm_lists: List[dict],
         n_missing = sum(1 for g in genes if g not in colset)
         if not available:
             continue
-        run(item["model"], LLM, item["k"], item["repeat"], available[: item["k"]],
+        run(item["model"], RAG if is_rag(item["model"]) else LLM, item["k"], item["repeat"],
+            available[: item["k"]],
             n_missing=n_missing)
 
     # Forward selection (no symbol resolution: the genes come from the dataset itself)
@@ -229,7 +232,7 @@ def summarise(scores: pd.DataFrame, fdr: float) -> pd.DataFrame:
 
     summary["q"] = np.nan
     summary["label"] = None
-    for mtype in (LLM, FS, EXPERT):
+    for mtype in (LLM, RAG, FS, EXPERT):
         idx = summary.index[(summary["method_type"] == mtype) & summary["p"].notna()]
         if len(idx) == 0:
             continue
@@ -248,12 +251,7 @@ def summarise(scores: pd.DataFrame, fdr: float) -> pd.DataFrame:
 
 def build_tasks(cfg: dict):
     ev = cfg["evaluation"]
-    _responses, selections = load_corpus(
-        cfg["paths"]["responses_dir"],
-        prompt_id    = cfg["inference"].get("prompt_id"),
-        max_repeats  = ev.get("max_repeats"),
-        cancer_names = cancer_names(cfg),
-    )
+    _responses, selections = load_responses(cfg, max_repeats=ev.get("max_repeats"))
     sel = selections.sort_values(["response_id", "position"])
     lists = (sel.groupby(["response_id", "model", "target", "cancer_type", "k", "repeat"])["symbol"]
                 .apply(list).reset_index())

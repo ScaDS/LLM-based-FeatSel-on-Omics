@@ -16,7 +16,7 @@ paths:
   knowledge_packs: data/knowledge_packs
   context_documents: data/context   # <NN>-<cancer>-<outcome>/<uuid>/{metadata.json,document.md}
   rag_index_dir: results/rag_index           # persisted LlamaIndex indexes
-  responses_rag_dir: results/responses_rag   # RAG responses, kept out of the paper corpus
+  responses_rag_dir: results/responses_rag   # RAG responses: <doc_scope>/<text_mode>/ (see inference_rag)
 
 # -----------------------------------------------------------------------------
 # Archives of data/ and results/ (zip files whose top-level folder is data/ or
@@ -64,6 +64,10 @@ models:
   - {name: deepseek-ai/DeepSeek-V4.1-Flash,                provider: scads}
   - {name: google/gemini-3.1-pro-preview,                  provider: openrouter}
 
+# Models whose responses stay in results/responses but are left out of phase 2
+# and the figures (filename tokens). MiniMax M3 has no RAG run.
+exclude_from_analysis: [MiniMaxM3]
+
 # -----------------------------------------------------------------------------
 # Gene counts k. The LLM is asked for k + buffer genes; evaluation keeps the
 # first k that exist as dataset columns (after HGNC symbol resolution).
@@ -97,8 +101,13 @@ inference:
 # Phase 1 RAG. Same matrix as inference, but each prompt is given passages
 # retrieved by LlamaIndex from data/context (not the whole corpus).
 # prompt_id is written as {prompt_id}-{doc_scope}-{text_mode}.
+# Phase 2 reads the RAG answers of this doc_scope/text_mode from
+# paths.responses_rag_dir and evaluates them as extra rows ("<model> (RAG)",
+# method_type "rag", own BH family). Only models listed here are queried with
+# RAG; models that have no RAG answers simply get no RAG row.
 # -----------------------------------------------------------------------------
 inference_rag:
+  models: [google/gemma-4-26B-A4B-it, Qwen/Qwen3.8-27B, zai-org/GLM-5.3-Flash, deepseek-ai/DeepSeek-V4.1-Flash]
   doc_scope: task            # task: this cancer/target folder | all: every folder
   text_mode: both            # full | abstract | both
   top_k: 8                   # passages inserted into the prompt, at most one per paper
@@ -114,8 +123,9 @@ inference_rag:
 response_analysis:
   # Use only the first max_repeats answers (by timestamp) per (model, target,
   # cancer, k) cell; null = all. The archived corpus has exactly 3 answers per
-  # cell (Gemma 4 31B was downsampled from 5, see results/logs/response_cleanup_*);
-  # the cap keeps models added later comparable.
+  # cell (Gemma 4 31B and Qwen 3.8 27B RAG were downsampled from up to 6, see
+  # results/logs/*response_cleanup_*); the cap keeps models added later comparable.
+  # Some GLM 5.3 Flash / DeepSeek V4.1 Flash RAG cells have only 1-2 answers.
   max_repeats: 3
   top_genes_consensus: 20
 

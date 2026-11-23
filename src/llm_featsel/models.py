@@ -8,6 +8,10 @@ an entry here to get a label, a colour family and a place in every figure.
 
 params_b is the total parameter count in billions (None for closed models, which
 are left out of the size-scaling figures and ordered by closed_rank instead).
+
+RAG answers of a model get the token "<token>__rag" (see responses.load_responses).
+They inherit family and size from the base model, are labelled "<label> (RAG)" and
+sort as one block after all parametric models.
 """
 
 import re
@@ -26,13 +30,6 @@ MODELS: Dict[str, dict] = {
     "MiniMaxM3":                 dict(label="MiniMax M3",          family="minimax",  params_b=428,   size_label="MiniMax M3 (428B)"),
     "DeepSeekV41Flash":          dict(label="DeepSeek V4.1 Flash", family="deepseek", params_b=748,   size_label="DeepSeek V4.1 Flash (748B)"),
     "gemini31propreview":        dict(label="Gemini 3.1 Pro",      family="gemini",   params_b=None,  closed_rank=2),
-    # RAG condition of the same model (token + "__rag"). Exact keys, so
-    # canonical_token does not fold them back onto the parametric run.
-    # Only the with-rag figure set contains these tokens.
-    "gemma426BA4Bit__rag":       dict(label="Gemma 4 26B-A4B (RAG)",     family="gemma",    params_b=25.2,  size_label="Gemma 4 26B-A4B (RAG)"),
-    "Qwen3827B__rag":            dict(label="Qwen 3.8 27B (RAG)",        family="qwen",     params_b=27,    size_label="Qwen 3.8 27B (RAG)"),
-    "GLM53Flash__rag":           dict(label="GLM 5.3 Flash (RAG)",       family="glm",      params_b=320,   size_label="GLM 5.3 Flash (RAG)"),
-    "DeepSeekV41Flash__rag":     dict(label="DeepSeek V4.1 Flash (RAG)", family="deepseek", params_b=748,   size_label="DeepSeek V4.1 Flash (RAG)"),
 }
 
 # Family blocks in plotting order (closed models last); legend name and HLS hue.
@@ -46,6 +43,22 @@ FAMILIES: Dict[str, Tuple[str, float]] = {
 }
 
 
+RAG_SUFFIX = "__rag"
+
+
+def is_rag(token: str) -> bool:
+    return str(token).endswith(RAG_SUFFIX)
+
+
+def base_token(token: str) -> str:
+    """Parametric model of a RAG token (unchanged for parametric tokens)."""
+    return token[: -len(RAG_SUFFIX)] if is_rag(token) else token
+
+
+def rag_token(token: str) -> str:
+    return token if is_rag(token) else f"{canonical_token(token)}{RAG_SUFFIX}"
+
+
 def model_token(model_name: str) -> str:
     """Provider model id -> filename token (drop provider prefix, strip non-alphanumerics)."""
     return re.sub(r"[^a-zA-Z0-9]", "", model_name.split("/")[-1])
@@ -53,6 +66,8 @@ def model_token(model_name: str) -> str:
 
 def canonical_token(token: str) -> str:
     """Map date-suffixed variants (gemini31propreview20260219) onto their registry key."""
+    if is_rag(token):
+        return canonical_token(base_token(token)) + RAG_SUFFIX
     if token in MODELS:
         return token
     for key in MODELS:
@@ -62,6 +77,14 @@ def canonical_token(token: str) -> str:
 
 
 def info(token: str) -> dict:
+    if is_rag(token):
+        base = MODELS.get(canonical_token(base_token(token)))
+        if base is None:
+            return {}
+        out = dict(base, label=f"{base['label']} (RAG)", rag=True)
+        if "size_label" in base:
+            out["size_label"] = f"{base['size_label']} (RAG)"
+        return out
     return MODELS.get(canonical_token(token), {})
 
 
@@ -77,13 +100,13 @@ def params_b(token: str) -> Optional[float]:
     return info(token).get("params_b")
 
 
-def sort_key(token: str) -> Tuple[int, float, str]:
-    """Family block first, then ascending size (closed models by closed_rank)."""
+def sort_key(token: str) -> Tuple[int, int, float, str]:
+    """Parametric before RAG, then family block, then ascending size (closed models by closed_rank)."""
     fams = list(FAMILIES)
     fam = family(token)
     m = info(token)
     size = m.get("params_b") or m.get("closed_rank") or float("inf")
-    return (fams.index(fam) if fam in fams else len(fams), float(size), token)
+    return (int(is_rag(token)), fams.index(fam) if fam in fams else len(fams), float(size), token)
 
 
 def sort_models(tokens: Iterable[str]) -> List[str]:

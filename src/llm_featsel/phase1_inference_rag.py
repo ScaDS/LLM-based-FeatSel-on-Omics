@@ -17,7 +17,9 @@ Two independent filters choose the corpus:
   --text-mode both      every paper; full text when it exists, otherwise the abstract
 
 Responses go to paths.responses_rag_dir / {doc_scope} / {text_mode} with prompt
-id "{prompt_id}-{doc_scope}-{text_mode}", so they never join the paper corpus.
+id "{prompt_id}-{doc_scope}-{text_mode}", separate from the parametric corpus.
+Phase 2 reads the folder of the configured doc_scope/text_mode as the RAG
+condition (config.rag_responses).
 The index is persisted under paths.rag_index_dir and rebuilt when the selected
 papers change.
 
@@ -645,14 +647,14 @@ def main() -> None:
                    help="Re-embed even when a matching index is already stored")
     p.add_argument("--model", action="append", default=None,
                    help="Query only this configured model name. Repeat to include several. "
-                        "Default: every model in the config.")
+                        "Default: inference_rag.models (else every model in the config).")
     p.add_argument("--only-missing", action="store_true",
                    help="Skip cells that already have nr_of_llm_repeats saved responses")
     p.add_argument("--dry-run", action="store_true",
                    help="Retrieve and list requests, send nothing")
     a = p.parse_args()
     cfg = load_config(a.config)
-    select_models(cfg, a.model)
+    select_models(cfg, a.model or (cfg.get("inference_rag") or {}).get("models"))
     run(cfg, _rag_settings(cfg, a), a.only_missing, a.dry_run, a.task, a.rebuild_index)
 
 

@@ -246,3 +246,45 @@ def _file_timestamp(name: str) -> datetime:
         return datetime.max
     d, mo, y, h, mi, se = map(int, m.groups())
     return datetime(y, mo, d, h, mi, se)
+
+
+def load_responses(cfg: dict, max_repeats: Optional[int] = None) -> Tuple[pd.DataFrame, pd.DataFrame]:
+    """
+    Phase 2 input: the parametric corpus (paths.responses_dir) plus the RAG answers
+    (config.rag_responses) with model tokens "<token>__rag", as one pair of tables.
+    Models in exclude_from_analysis (base token, so their RAG runs too) are dropped.
+    response_id stays unique across both corpora.
+    """
+    from llm_featsel.config import display_path, rag_responses
+    from llm_featsel.data import cancer_names as _cancer_names
+    from llm_featsel.models import base_token, rag_token
+
+    names = _cancer_names(cfg)
+    responses, selections = load_corpus(cfg["paths"]["responses_dir"],
+                                        prompt_id=cfg["inference"].get("prompt_id"),
+                                        max_repeats=max_repeats, cancer_names=names)
+    rag = rag_responses(cfg)
+    if rag is not None:
+        rag_dir, rag_pid = rag
+        if rag_dir.is_dir():
+            r_resp, r_sel = load_corpus(rag_dir, prompt_id=rag_pid,
+                                        max_repeats=max_repeats, cancer_names=names)
+            shift = int(responses["response_id"].max()) + 1 if len(responses) else 0
+            for df in (r_resp, r_sel):
+                if len(df):
+                    df["model"] = df["model"].map(rag_token)
+                    df["response_id"] += shift
+            responses = pd.concat([responses, r_resp], ignore_index=True)
+            selections = pd.concat([selections, r_sel], ignore_index=True)
+        else:
+            print(f"  [note] no RAG answers at {display_path(rag_dir)}; RAG rows are left out.")
+
+    excluded = set(cfg.get("exclude_from_analysis") or [])
+    if excluded:
+        drop = responses["model"].map(base_token).isin(excluded)
+        if drop.any():
+            print(f"  [note] {int(drop.sum()):,} answers of {sorted(excluded)} left out "
+                  f"(exclude_from_analysis).")
+        responses = responses[~drop].reset_index(drop=True)
+        selections = selections[selections["response_id"].isin(responses["response_id"])].reset_index(drop=True)
+    return responses, selections

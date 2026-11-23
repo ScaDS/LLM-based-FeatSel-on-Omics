@@ -1,7 +1,7 @@
 """
 Figure 1 (overview / graphical abstract) as a hand-drawn SVG.
 
-Not data-driven: the numbers in the figure (10 LLMs, 32 cancer types, ...) are written
+Not data-driven: the numbers in the figure (9 LLMs, 4 with RAG, 32 cancer types, ...) are written
 in here and must be updated by hand when the study changes.
 
     python scripts/make_fig1_overview.py [out.svg]   # default results/figures/main/fig1_overview.svg
@@ -13,7 +13,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 OUT = Path(sys.argv[1]) if len(sys.argv) > 1 else ROOT / "results/figures/main/fig1_overview.svg"
-W, H = 1800, 892
+DY = 94                    # extra height of row 1 for the optional RAG strip
+W, H = 1800, 892 + DY
 LOGOS = Path(__file__).resolve().parent / "fig1_logos"
 
 LLM, LLM_L = "#2E6FB7", "#F2F6FC"
@@ -21,8 +22,9 @@ DATA, DATA_L = "#1E8C7E", "#EFF7F5"
 INK, MUTED, GREY = "#1F2933", "#5F6B7A", "#9AA3AD"
 TISSUE, CELL, CELL_E, NUC = "#FBE6DD", "#F6C4B2", "#E3A189", "#C66F7F"
 TUMOR, TUMOR_N = "#E07C7C", "#8E3B5E"
+RAG = "#6A4C93"
 GENE, RNA = "#2E9E4F", "#8B3FA8"
-EXP, FS = "#7B3FA0", "#E07B3A"
+EXP, FS = "#B5397A", "#E07B3A"
 YES, NO = "#D9534F", "#BFD9D3"
 MONO = "font-family:'DejaVu Sans Mono', Menlo, Consolas, monospace"
 
@@ -64,11 +66,43 @@ def logo(name, x, y, size):
     add(f'<svg x="{x}" y="{y}" width="{size}" height="{size}" viewBox="0 0 24 24">{inner}</svg>')
 
 
-def chip(x, y, label, color, fill):
+def chip(x, y, label, color, fill, dashed=False):
     w = len(label) * 9.4 + 18
-    add(f'<rect x="{x}" y="{y - 16}" width="{w}" height="23" rx="11.5" fill="{fill}" stroke="{color}" stroke-width="1.5"/>')
+    dash = ' stroke-dasharray="5 3"' if dashed else ""
+    add(f'<rect x="{x}" y="{y - 16}" width="{w}" height="23" rx="11.5" fill="{fill}" stroke="{color}" stroke-width="1.5"{dash}/>')
     text(x + w / 2, y + 1, label, 14, color, "bold")
     return x + w
+
+
+def literature(cx, cy, color):
+    """Stack of papers with a magnifier: passages retrieved from the literature (RAG)."""
+    for i, (dx, dy) in enumerate([(-12, -10), (-5, -4), (2, 2)]):
+        x, y = cx + dx - 22, cy + dy - 30
+        add(f'<path d="M{x},{y} h34 l10,10 v50 h-44 z" fill="#FFFFFF" stroke="{color}" stroke-width="2"/>')
+        if i == 2:
+            for k in range(5):
+                bar(x + 7, y + 18 + k * 8, 30 if k % 2 else 24, 3.5, "#C9D3DF")
+    mx, my = cx + 18, cy + 18
+    add(f'<circle cx="{mx}" cy="{my}" r="11" fill="#FFFFFF" fill-opacity="0.85" stroke="{color}" stroke-width="3"/>')
+    add(f'<line x1="{mx + 8}" y1="{my + 8}" x2="{mx + 17}" y2="{my + 17}" stroke="{color}" stroke-width="4.5" '
+        f'stroke-linecap="round"/>')
+
+
+def funnel(cx, cy, color):
+    """Filter funnel: keep only the most relevant documents."""
+    add(f'<path d="M{cx - 20},{cy - 20} h40 l-14,18 v16 l-12,6 v-22 z" fill="#FFFFFF" stroke="{color}" '
+        f'stroke-width="2.5" stroke-linejoin="round"/>')
+    for k, dx in enumerate((-10, 0, 10)):
+        add(f'<circle cx="{cx + dx}" cy="{cy - 27}" r="3" fill="{color}" opacity="{0.4 + 0.3 * k}"/>')
+
+
+def snippets(cx, cy, color):
+    """Short text passages (retrieved chunks)."""
+    for k in range(3):
+        y = cy - 20 + k * 14
+        add(f'<rect x="{cx - 20}" y="{y}" width="40" height="10" rx="3" fill="#FFFFFF" stroke="{color}" '
+            f'stroke-width="1.6"/>')
+        bar(cx - 15, y + 7.5, 22 + 6 * (k % 2), 3.5, "#C9D3DF")
 
 
 def bar(x, y, w, h=7, color="#C9D3DF"):
@@ -192,7 +226,7 @@ def outcome_icon(kind, cx, cy):
 add(f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {W} {H}" width="{W}" height="{H}" '
     'font-family="Helvetica, Arial, \'DejaVu Sans\', sans-serif">')
 add("<defs>")
-for c in {GREY, LLM, DATA, INK}:
+for c in {GREY, LLM, DATA, INK, RAG}:
     add(f'<marker id="ah-{c[1:]}" viewBox="0 0 10 10" refX="7" refY="5" markerWidth="4.5" markerHeight="4.5" '
         f'orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="{c}"/></marker>')
 add('<filter id="shadow" x="-10%" y="-10%" width="120%" height="130%">'
@@ -203,40 +237,66 @@ add(f'<rect width="{W}" height="{H}" fill="#FFFFFF"/>')
 text(W / 2, 54, "Purely knowledge-driven feature selection with LLMs in cancer research", 30, INK, "bold")
 
 # ================================================================ row 1: ask the LLM
-add(f'<rect x="20" y="88" width="{W - 40}" height="262" rx="20" fill="{LLM_L}"/>')
+add(f'<rect x="20" y="88" width="{W - 40}" height="{262 + DY}" rx="20" fill="{LLM_L}"/>')
 text(48, 128, "1", 26, LLM, "bold", "start")
 text(76, 127, "Ask an LLM", 22, INK, "bold", "start")
 lock(232, 120, MUTED, 0.9)
-text(250, 127, "it sees only the question, never patient data", 17, MUTED, "normal", "start",
+text(250, 127, "it never sees patient data", 17, MUTED, "normal", "start",
      "font-style:italic")
 
 # prompt bubble: shows the structure of the real prompt, not readable prose
-bx, by, bw, bh = 104, 146, 440, 192
+bx, by, bw, bh = 152, 146, 440, 192
 add(f'<path d="M{bx + 20},{by} h{bw - 40} a20,20 0 0 1 20,20 v{bh / 2 - 34} l26,14 l-26,14 '
     f'v{bh / 2 - 34} a20,20 0 0 1 -20,20 h-{bw - 40} a20,20 0 0 1 -20,-20 v-{bh - 40} a20,20 0 0 1 20,-20 z" '
     f'fill="#FFFFFF" stroke="{LLM}" stroke-width="2.5" filter="url(#shadow)"/>')
 x0 = bx + 24
-text(x0, by + 32, "You are a computational biologist …", 15, MUTED, "normal", "start", "font-style:italic")
-xx = bar(x0, by + 64, 70)
-xx = chip(xx + 8, by + 64, "5 genes (+ buffer)", LLM, "#EAF1FA")
-bar(xx + 8, by + 64, bx + bw - 30 - xx - 8)
-xx = bar(x0, by + 96, 26)
-xx = chip(xx + 8, by + 96, "progression (PFS)", TUMOR_N, "#F8EAF0")
-xx = bar(xx + 8, by + 96, 22)
-xx = chip(xx + 8, by + 96, "breast cancer", TUMOR_N, "#F8EAF0")
+text(x0, by + 30, "You are a computational biologist …", 15, MUTED, "normal", "start", "font-style:italic")
+xx = bar(x0, by + 58, 70)
+xx = chip(xx + 8, by + 58, "5 genes (+ buffer)", LLM, "#EAF1FA")
+bar(xx + 8, by + 58, bx + bw - 30 - xx - 8)
+xx = bar(x0, by + 88, 26)
+xx = chip(xx + 8, by + 88, "progression (PFS)", TUMOR_N, "#F8EAF0")
+xx = bar(xx + 8, by + 88, 22)
+xx = chip(xx + 8, by + 88, "breast cancer", TUMOR_N, "#F8EAF0")
+rag_y = by + 118
+xx = chip(x0, rag_y, "+ 8 retrieved passages", RAG, "#F4F0FA", dashed=True)
+bar(xx + 8, rag_y, bx + bw - 30 - xx - 8)
 rnd = random.Random(4)
 for i in range(7):                         # the seven selection criteria
-    cx_ = x0 + (i // 4) * 196
-    cy_ = by + 124 + (i % 4) * 13
+    cx_ = x0 + (i // 2) * 98
+    cy_ = by + 141 + (i % 2) * 12
     add(f'<circle cx="{cx_ + 3}" cy="{cy_ - 2.5}" r="2.6" fill="{GREY}"/>')
-    bar(cx_ + 11, cy_, rnd.randint(110, 170), 5, "#D8DEE6")
-text(x0 + 2 * 196 - 4, by + 163, "7 criteria", 12, MUTED, "normal", "end")
+    bar(cx_ + 11, cy_, rnd.randint(62, 78), 5, "#D8DEE6")
+text(bx + bw - 26, by + 165, "7 criteria", 12, MUTED, "normal", "end")
+
+# optional RAG strip below the prompt: papers -> relevance filter -> passages -> prompt
+sx0, sy0, sw_, sh_ = 40, 352, 866, 80
+cy_s = sy0 + sh_ / 2
+add(f'<rect x="{sx0}" y="{sy0}" width="{sw_}" height="{sh_}" rx="14" fill="#F7F4FB" stroke="{RAG}" '
+    f'stroke-width="2" stroke-dasharray="8 5"/>')
+text(64, cy_s - 4, "Optional: RAG", 18, RAG, "bold", "start")
+text(64, cy_s + 20, "4 of 9 LLMs", 14, MUTED, "normal", "start")
+add(f'<g transform="translate({262},{cy_s - 4}) scale(0.78)">')
+literature(0, 0, RAG)
+add('</g>')
+text(306, cy_s - 4, "cancer research", 14, INK, "bold", "start")
+text(306, cy_s + 17, "papers, ≤100 per task", 14, MUTED, "normal", "start")
+arrow(468, cy_s, 498, cy_s, RAG, 2.5)
+funnel(530, cy_s, RAG)
+text(560, cy_s - 4, "most relevant to", 14, INK, "bold", "start")
+text(560, cy_s + 17, "task + TCGA data", 14, MUTED, "normal", "start")
+arrow(694, cy_s, 724, cy_s, RAG, 2.5)
+snippets(756, cy_s, RAG)
+text(786, cy_s - 4, "8 passages", 14, INK, "bold", "start")
+text(786, cy_s + 17, "→ prompt", 14, MUTED, "normal", "start")
+add(f'<path d="M96,{sy0 - 4} V{rag_y - 5} H{x0 - 8}" fill="none" stroke="{RAG}" stroke-width="2.5" '
+    f'stroke-dasharray="6 4" marker-end="url(#ah-{RAG[1:]})"/>')
 text(x0, by + 182, "→ ranked HUGO gene symbols + rationale (JSON)", 14, LLM, "bold", "start")
 
-arrow(560, 235, 610, 235, LLM)
-llm_chip(690, 228, 96)
-text(690, 322, "LLM", 19, LLM, "bold")
-arrow(770, 235, 825, 235, LLM)
+arrow(626, 235, 652, 235, LLM)
+llm_chip(724, 228, 96)
+text(724, 322, "LLM", 19, LLM, "bold")
+arrow(796, 235, 828, 235, LLM)
 
 # answer: gene list
 gx, gy, gw, gh = 838, 150, 170, 172
@@ -249,18 +309,19 @@ for i, g in enumerate(["MKI67", "ESR1", "ERBB2", "TOP2A", "PGR"]):
     text(gx + 44, y, g, 20, INK, "bold", "start", MONO)
 
 # scale of the study
-text(1180, 214, "10", 50, LLM, "bold", "start")
-text(1248, 209, "LLMs", 21, MUTED, "normal", "start")
-for i, name in enumerate(["gemma-color", "qwen-color", "zai", "minimax-color", "deepseek-color", "gemini-color"]):
-    lx_ = 1334 + i * 50
+text(1180, 214, "9", 50, LLM, "bold", "start")
+text(1222, 209, "LLMs", 21, MUTED, "normal", "start")
+for i, name in enumerate(["gemma-color", "qwen-color", "zai", "deepseek-color", "gemini-color"]):
+    lx_ = 1310 + i * 50
     add(f'<circle cx="{lx_ + 18}" cy="{196}" r="22" fill="#FFFFFF" stroke="#DCE3EC"/>')
     logo(name, lx_ + 4, 182, 28)
-text(1334, 240, "open-weight (5–748 B parameters) and proprietary", 13, MUTED, "normal", "start")
-for sx, num, lab in [(1180, "32", "cancer types"), (1388, "4", "outcomes"), (1540, "15,300", "answers")]:
+text(1310, 240, "open-weight (5–748 B) and proprietary; 4 also with RAG", 13, MUTED, "normal", "start")
+for sx, num, lab in [(1180, "32", "cancer types"), (1388, "4", "outcomes"), (1540, "19,564", "answers")]:
     text(sx, 312, num, 40, LLM, "bold", "start")
     text(sx + {1: 25, 2: 49, 6: 124}[len(num)] + 12, 308, lab, 18, MUTED, "normal", "start")
 
 # ================================================================ row 2: test on patients
+add(f'<g transform="translate(0,{DY})">')
 add(f'<rect x="20" y="372" width="{W - 40}" height="500" rx="20" fill="{DATA_L}"/>')
 text(48, 412, "2", 26, DATA, "bold", "start")
 text(76, 411, "Test the genes on real patients", 22, INK, "bold", "start")
@@ -306,7 +367,7 @@ add(f'<text x="{tx - 12}" y="{ty + nr * ch / 2}" font-size="{bump(15)}" fill="{M
     f'transform="rotate(-90 {tx - 12} {ty + nr * ch / 2})">patients</text>')
 text(tx + tw / 2, LY, "~16,000 genes per patient", 18, INK, "bold")
 # LLM genes drop into the table
-add(f'<line x1="{gx + gw / 2}" y1="{gy + gh}" x2="{gx + gw / 2}" y2="{ty - 12}" stroke="{LLM}" '
+add(f'<line x1="{gx + gw / 2}" y1="{gy + gh - DY}" x2="{gx + gw / 2}" y2="{ty - 12}" stroke="{LLM}" '
     f'stroke-width="3" marker-end="url(#ah-{LLM[1:]})"/>')
 text(gx + gw / 2 - 12, ty - 30, "use only these 5 genes", 15, LLM, "bold", "end")
 
@@ -336,7 +397,7 @@ for i, (k, lab) in enumerate(oc):
 
 # comparison with random genes
 arrow(px + ps + 24, ICY, px + ps + 68, ICY)
-ax0, ay0, aw, ah = 1398, ICY + 56, 340, 118
+ax0, ay0, aw, ah = 1384, ICY + 56, 360, 118
 mu, sd = 0.22, 0.08
 pts = [f"{ax0 + aw * i / 80:.1f},{ay0 - ah * math.exp(-((i / 80 - mu) ** 2) / (2 * sd * sd)):.1f}"
        for i in range(81)]
@@ -344,13 +405,17 @@ add(f'<polygon points="{ax0},{ay0} {" ".join(pts)} {ax0 + aw},{ay0}" fill="#DCE1
 add(f'<line x1="{ax0}" y1="{ay0}" x2="{ax0 + aw + 6}" y2="{ay0}" stroke="{INK}" stroke-width="1.8" '
     f'marker-end="url(#ah-{INK[1:]})"/>')
 text(ax0 + aw * mu, ay0 + 22, "random genes", 15, MUTED, "bold")
-for t, col, lab, kind in [(0.42, LLM, "LLM", "llm"), (0.64, EXP, "Expert", "expert"),
-                          (0.89, FS, "Data-driven", "fs")]:
+for t, col, lab, kind, lh in [(0.36, LLM, "LLM", "llm", 96), (0.53, RAG, "LLM+RAG", "rag", 62),
+                              (0.72, EXP, "Expert", "expert", 96), (0.93, FS, "Data-driven", "fs", 96)]:
     lx = ax0 + aw * t
-    add(f'<line x1="{lx}" y1="{ay0}" x2="{lx}" y2="{ay0 - 96}" stroke="{col}" stroke-width="5" stroke-linecap="round"/>')
-    iy = ay0 - 122
+    add(f'<line x1="{lx}" y1="{ay0}" x2="{lx}" y2="{ay0 - lh}" stroke="{col}" stroke-width="5" stroke-linecap="round"/>')
+    iy = ay0 - lh - 26
     if kind == "llm":
         llm_chip(lx, iy, 30)
+    elif kind == "rag":
+        add(f'<g transform="translate({lx},{iy - 2}) scale(0.5)">')
+        literature(0, 0, col)
+        add('</g>')
     elif kind == "expert":
         clinician(lx, iy - 2, col)
     else:
@@ -360,6 +425,7 @@ text(ax0 + aw, ay0 + 22, "prediction accuracy", 13, MUTED, "normal", "end")
 text(ax0 + aw / 2, LY, "Better than random genes?", 18, INK, "bold")
 text(ax0 + aw / 2, LY + 22, "compared with expert-curated and data-driven genes", 14, MUTED)
 
+add("</g>")
 add("</svg>")
 OUT.parent.mkdir(parents=True, exist_ok=True)
 OUT.write_text("\n".join(out), encoding="utf-8")

@@ -83,6 +83,20 @@ def _validate(cfg: dict) -> None:
         raise ValueError(f"evaluation.classifier must be LogisticRegression or TabPFN, got {clf!r}")
 
 
+def rag_responses(cfg: dict):
+    """(directory, prompt_id) of the RAG answers that phase 2 evaluates, or None if the
+    config has no inference_rag section. Mirrors phase1_inference_rag: answers live in
+    paths.responses_rag_dir/<doc_scope>/<text_mode> with prompt id
+    <prompt_id>-<doc_scope>-<text_mode>."""
+    rag = cfg.get("inference_rag")
+    root = cfg["paths"].get("responses_rag_dir")
+    if not rag or root is None:
+        return None
+    scope, mode, base = rag["doc_scope"], rag["text_mode"], str(rag["prompt_id"])
+    suffix = f"{scope}-{mode}"
+    return root / scope / mode, (base if base.endswith(suffix) else f"{base}-{suffix}")
+
+
 def k_grid(cfg: dict) -> list:
     """Gene counts k queried from the LLMs, ascending."""
     return sorted(g["n_genes"] for g in cfg["gene_config"])

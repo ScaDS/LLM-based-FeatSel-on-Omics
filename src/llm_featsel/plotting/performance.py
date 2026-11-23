@@ -6,10 +6,13 @@ summary table.
   overview_by_cancer     cancer types x methods: mean z over targets and k
   size_scaling           open-weight models: z vs log10(parameters)
   pubmed_scatter         cancer types: mean LLM z vs PubMed publication count
+  pubmed_rag_scatter     the same for the models with a RAG run: parametric -> RAG arrow
   expert_lines           AUC vs k for each expert-covered problem
 
 z = (mean AUC - mean random AUC) / sd random AUC at the same (target, cancer, k).
-All overview heatmaps share one fixed colour scale (-vmax .. +vmax).
+All overview heatmaps share one fixed colour scale (-vmax .. +vmax). RAG runs
+("<model> (RAG)", method_type "rag") form their own block after the LLMs; in the
+scatter plots they share the colour of their model and are cross-hatched.
 """
 
 import colorsys
@@ -25,7 +28,7 @@ from scipy.stats import spearmanr
 
 from llm_featsel import models as M
 from llm_featsel.data import cancer_key
-from llm_featsel.plotting.common import EXPERT_ROW, FS_ROW
+from llm_featsel.plotting.common import EXPERT_ROW, FS_ROW, MARKER_HATCH, MARKER_HATCH_LW, emphasize_rag
 
 ROW_LABELS = {FS_ROW: "Forward selection", EXPERT_ROW: "Expert"}
 TARGET_LABELS = {
@@ -38,8 +41,15 @@ K_MARKERS = ["s", "^", "D", "v", "P", "X"]
 
 
 def row_order(cells: pd.DataFrame) -> List[str]:
-    rows = M.sort_models(cells.loc[cells["method_type"] == "llm", "row"].unique())
+    """LLMs, RAG runs, forward selection, expert."""
+    rows = M.sort_models(cells.loc[cells["method_type"].isin(["llm", "rag"]), "row"].unique())
     return rows + [r for r in (FS_ROW, EXPERT_ROW) if r in set(cells["row"])]
+
+
+def group_breaks(rows: List[str]) -> List[int]:
+    """Indices where a new block starts: LLM | RAG | forward selection | expert."""
+    kind = ["rag" if M.is_rag(r) else (r if r in ROW_LABELS else "llm") for r in rows]
+    return [i for i in range(1, len(rows)) if kind[i] != kind[i - 1]]
 
 
 def row_label(r: str) -> str:
@@ -81,12 +91,12 @@ def overview_by_target_k(cells: pd.DataFrame, vmax: float = 2.5) -> Tuple[plt.Fi
     cols = pd.MultiIndex.from_tuples([(t, k) for t in targets for k in ks], names=["target", "k"])
     piv = piv.reindex(columns=cols)
 
-    n_llm = sum(r not in ROW_LABELS for r in rows)
     fig, ax = plt.subplots(figsize=(0.36 * len(cols) + 2.4, 0.38 * len(rows) + 2.6))
     norm = Normalize(-vmax, vmax)
-    im = _heatmap(ax, piv.to_numpy(float), norm, list(range(n_llm, len(rows))), vertical=False)
+    im = _heatmap(ax, piv.to_numpy(float), norm, group_breaks(rows), vertical=False)
     ax.set_yticks(range(len(rows)))
     ax.set_yticklabels([row_label(r) for r in rows], fontsize=9)
+    emphasize_rag(ax.get_yticklabels())
     ax.set_xticks(range(len(cols)))
     ax.set_xticklabels([str(k) for _, k in cols], fontsize=8)
     ax.set_xlabel("Number of genes k", fontsize=10, labelpad=34)
@@ -98,30 +108,47 @@ def overview_by_target_k(cells: pd.DataFrame, vmax: float = 2.5) -> Tuple[plt.Fi
             ax.axvline(start - 0.5, color="black", linewidth=1.8)
     ax.set_title("Performance over random baseline per clinical target and gene count k\n"
                  "(mean z over cancer types)", fontsize=11, fontweight="bold")
-    fig.colorbar(im, ax=ax, fraction=0.025, pad=0.01).set_label("z-score over random baseline", fontsize=9)
+    fig.colorbar(im, ax=ax, fraction=0.025, pad=0.01, extend="both").set_label(
+        "z-score over random baseline", fontsize=9)
     return fig, piv
 
 
-def overview_by_cancer(cells: pd.DataFrame, vmax: float = 2.5) -> Tuple[plt.Figure, pd.DataFrame]:
-    """Rows = cancer types (best forward selection first), columns = methods; mean z over target x k."""
+def overview_by_cancer(cells: pd.DataFrame, vmax: float = 2.5,
+                       cancers: Optional[List[str]] = None) -> Tuple[plt.Figure, pd.DataFrame]:
+    """
+    Rows = cancer types (best forward selection first), columns = methods; mean z over
+    target x k. cancers: show only these cancer types (matched with cancer_key); the
+    title and axis label then say that it is a selection.
+    """
+    n_all = cells["cancer_type"].map(cancer_key).nunique()
+    if cancers is not None:
+        keep = {cancer_key(c) for c in cancers}
+        cells = cells[cells["cancer_type"].map(cancer_key).isin(keep)]
+        missing = keep - set(cells["cancer_type"].map(cancer_key))
+        if missing:
+            raise ValueError(f"cancer types without results: {sorted(missing)}")
     rows = row_order(cells)
     piv = cells.groupby(["row", "cancer_type"])["z"].mean().unstack("cancer_type").reindex(rows)
-    llm_rows = [r for r in rows if r not in ROW_LABELS]
+    llm_rows = [r for r in rows if r not in ROW_LABELS and not M.is_rag(r)]
     key, key_name = ((piv.loc[FS_ROW], "forward selection") if FS_ROW in rows
                      else (piv.loc[llm_rows].mean(), "mean LLM"))
     mat = piv[key.sort_values(ascending=False, na_position="last").index].T
 
     fig, ax = plt.subplots(figsize=(0.5 * len(rows) + 3.5, 0.3 * mat.shape[0] + 2.5))
-    im = _heatmap(ax, mat.to_numpy(float), Normalize(-vmax, vmax),
-                  list(range(len(llm_rows), len(rows))), vertical=True)
+    im = _heatmap(ax, mat.to_numpy(float), Normalize(-vmax, vmax), group_breaks(rows), vertical=True)
     ax.set_yticks(range(mat.shape[0]))
     ax.set_yticklabels(mat.index, fontsize=9)
     ax.set_xticks(range(len(rows)))
     ax.set_xticklabels([row_label(r) for r in rows], rotation=55, ha="right", fontsize=9)
-    ax.set_ylabel(f"Cancer types (sorted by {key_name} z-score)", fontsize=10)
+    emphasize_rag(ax.get_xticklabels())
+    subset = mat.shape[0] < n_all
+    ax.set_ylabel(f"{'Selected c' if subset else 'C'}ancer types (sorted by {key_name} z-score)",
+                  fontsize=10)
+    scope = f"\nselection of {mat.shape[0]} of {n_all} cancer types" if subset else ""
     ax.set_title("Performance over random baseline per cancer type\n"
-                 "(mean z over targets and gene counts k)", fontsize=11, fontweight="bold")
-    fig.colorbar(im, ax=ax, fraction=0.04, pad=0.02).set_label("z-score over random baseline", fontsize=9)
+                 f"(mean z over targets and gene counts k){scope}", fontsize=11, fontweight="bold")
+    fig.colorbar(im, ax=ax, fraction=0.04, pad=0.02, extend="both").set_label(
+        "z-score over random baseline", fontsize=9)
     return fig, mat
 
 
@@ -191,6 +218,7 @@ def place_labels(ax, targets: List[tuple], obstacles: List[tuple], fontsize: flo
                     va={1: "bottom", -1: "top", 0: "center"}[side(dy)],
                     arrowprops=(dict(arrowstyle="-", color="#777777", linewidth=0.7,
                                      shrinkA=2, shrinkB=7) if rad > 9 else None),
+                    bbox=dict(boxstyle="round,pad=0.12", facecolor="white", edgecolor="none", alpha=0.7),
                     zorder=6)
 
 
@@ -199,23 +227,27 @@ def place_labels(ax, targets: List[tuple], obstacles: List[tuple], fontsize: flo
 # ---------------------------------------------------------------------------
 
 def model_colors(tokens: List[str]) -> Dict[str, tuple]:
-    """One hue per family; darker = larger model within the family."""
+    """One hue per family; darker = larger model within the family. A RAG run gets the
+    colour of its model."""
+    bases = M.sort_models({M.base_token(t) for t in tokens})
     colors = {}
     for fam, (_name, hue) in M.FAMILIES.items():
-        members = [m for m in M.sort_models(tokens) if M.family(m) == fam]
+        members = [m for m in bases if M.family(m) == fam]
         light = np.linspace(0.72, 0.30, len(members)) if len(members) > 1 else [0.45]
         for m, l in zip(members, light):
             colors[m] = colorsys.hls_to_rgb(hue, l, 0.62)
+    for t in tokens:
+        colors[t] = colors.get(M.base_token(t), (0.5, 0.5, 0.5))
     return colors
 
 
 def size_points(cells: pd.DataFrame, group: str = "target", target: Optional[str] = None) -> pd.DataFrame:
     """
-    One row per open-weight LLM: log10 params, mean z over all its (cancer, target, k)
-    cells (restricted to target if given), and one z_<g> column per value of `group`
-    ("target" or "k").
+    One row per open-weight LLM and RAG run: log10 params, mean z over all its
+    (cancer, target, k) cells (restricted to target if given), and one z_<g> column
+    per value of `group` ("target" or "k"). Column rag marks RAG runs.
     """
-    llm = cells[cells["method_type"] == "llm"]
+    llm = cells[cells["method_type"].isin(["llm", "rag"])]
     if target is not None:
         llm = llm[llm["target"] == target]
     rows = []
@@ -223,15 +255,35 @@ def size_points(cells: pd.DataFrame, group: str = "target", target: Optional[str
         p = M.params_b(m)
         if p is None:
             continue
-        row = dict(model=m, label=M.info(m).get("size_label", M.label(m)),
+        row = dict(model=m, label=M.info(m).get("size_label", M.label(m)), rag=M.is_rag(m),
                    log_params=float(np.log10(p)), mean_z=g["z"].mean())
         row.update({f"z_{v}": gg["z"].mean() for v, gg in g.groupby(group)})
         rows.append(row)
-    return pd.DataFrame(rows)
+    out = pd.DataFrame(rows)
+    if len(out):
+        out = out.sort_values("model", key=lambda c: c.map(M.sort_key)).reset_index(drop=True)
+    return out
+
+
+def _hatched(ax, x, y, s, marker, color, lw, zorder, alpha=1.0):
+    """Marker with the model's fill colour and a fine dark cross-hatch (RAG runs)."""
+    color = plt.matplotlib.colors.to_rgb(color)
+    ax.scatter(x, y, s=s, marker=marker, color=color, edgecolors="black", linewidths=lw,
+               zorder=zorder, alpha=alpha)
+    h = ax.scatter(x, y, s=s, marker=marker, facecolors="none",
+                   edgecolors=tuple(0.35 * c for c in color), hatch=MARKER_HATCH, linewidths=0,
+                   zorder=zorder + 0.01)
+    h.set_hatch_linewidth(MARKER_HATCH_LW)
+    ax.scatter(x, y, s=s, marker=marker, facecolors="none", edgecolors="black",
+               linewidths=lw, zorder=zorder + 0.02)
 
 
 def size_scaling(points: pd.DataFrame, title: str, group: str = "target") -> plt.Figure:
-    """Big dot = mean z; small markers = mean z per target (or per k); dashed trend + Spearman r^2."""
+    """
+    Big dot = mean z; small markers = mean z per target (or per k); dashed trend +
+    Spearman r^2 over the parametric models. RAG runs: same colour, cross-hatched,
+    unlabelled (they sit at the parameter count of their model).
+    """
     groups = [c[2:] for c in points.columns if c.startswith("z_")]
     if group == "target":
         markers = {g: TARGET_MARKERS.get(g, K_MARKERS[i % len(K_MARKERS)]) for i, g in enumerate(groups)}
@@ -241,28 +293,39 @@ def size_scaling(points: pd.DataFrame, title: str, group: str = "target") -> plt
         markers = {g: K_MARKERS[i % len(K_MARKERS)] for i, g in enumerate(groups)}
         names = {g: f"k = {g}" for g in groups}
     colors = model_colors(points["model"].tolist())
-    big, small = 150, 38
+    big, small = 230, 62
+    plain = points[~points["rag"]] if "rag" in points else points
 
     fig, ax = plt.subplots(figsize=(10.5, 6.2))
     for _, r in points.iterrows():
         for g in groups:
             if pd.notna(r.get(f"z_{g}")):
-                ax.scatter(r["log_params"], r[f"z_{g}"], s=small, marker=markers[g],
-                           color=colors[r["model"]], edgecolors="black", linewidths=0.4,
-                           alpha=0.9, zorder=3)
-    ax.scatter(points["log_params"], points["mean_z"], s=big,
-               c=[colors[m] for m in points["model"]], edgecolors="black", linewidths=0.8, zorder=4)
+                if r.get("rag", False):
+                    _hatched(ax, r["log_params"], r[f"z_{g}"], small, markers[g], colors[r["model"]],
+                             0.4, 3, alpha=0.9)
+                else:
+                    ax.scatter(r["log_params"], r[f"z_{g}"], s=small, marker=markers[g],
+                               color=colors[r["model"]], edgecolors="black", linewidths=0.4,
+                               alpha=0.9, zorder=3)
+    for _, r in points.iterrows():
+        if r.get("rag", False):
+            _hatched(ax, r["log_params"], r["mean_z"], big, "o", colors[r["model"]], 0.8, 4)
+        else:
+            ax.scatter(r["log_params"], r["mean_z"], s=big, color=colors[r["model"]],
+                       edgecolors="black", linewidths=0.8, zorder=4.5)
 
-    handles = [Line2D([], [], marker="o", linestyle="", markersize=11, color="#888888",
+    handles = [Line2D([], [], marker="o", linestyle="", markersize=13, color="#888888",
                       markeredgecolor="black",
                       label="Mean over all targets" if group == "target" else "Mean over all k")]
-    handles += [Line2D([], [], marker=markers[g], linestyle="", markersize=7, color="#888888",
+    handles += [Line2D([], [], marker=markers[g], linestyle="", markersize=8, color="#888888",
                        markeredgecolor="black", label=names[g]) for g in groups]
-    if len(points) >= 3:
-        coef = np.polyfit(points["log_params"], points["mean_z"], 1)
-        rho, _p = spearmanr(points["log_params"], points["mean_z"])
+    trend_pts = []
+    if len(plain) >= 3:
+        coef = np.polyfit(plain["log_params"], plain["mean_z"], 1)
+        rho, _p = spearmanr(plain["log_params"], plain["mean_z"])
         xl = np.linspace(points["log_params"].min() - 0.15, points["log_params"].max() + 0.15, 60)
         ax.plot(xl, np.polyval(coef, xl), color="#444444", linewidth=1.6, linestyle="--", zorder=2)
+        trend_pts = [(x, y, 3.0) for x, y in zip(xl[::2], np.polyval(coef, xl[::2]))]
         handles.append(Line2D([], [], color="#444444", linewidth=1.6, linestyle="--",
                               label=f"Trend (Spearman r² = {rho ** 2:.2f})"))
 
@@ -271,22 +334,26 @@ def size_scaling(points: pd.DataFrame, title: str, group: str = "target") -> plt
     ax.set_ylabel("Mean z-score", fontsize=11)
     ax.set_title(title, fontsize=13, fontweight="bold")
     ax.grid(True, alpha=0.3)
+    ax.margins(x=0.08, y=0.12)
     leg = ax.legend(handles=handles, title="Marker", fontsize=9, title_fontsize=10,
                     loc="upper left", bbox_to_anchor=(1.02, 1.0), frameon=False)
     ax.add_artist(leg)
     present = [f for f in M.FAMILIES if any(M.family(m) == f for m in points["model"])]
-    ax.legend(handles=[Patch(facecolor=colorsys.hls_to_rgb(M.FAMILIES[f][1], 0.45, 0.62),
-                             edgecolor="black", linewidth=0.5, label=M.FAMILIES[f][0])
-                       for f in present],
-              title="Family (darker = larger)", fontsize=9, title_fontsize=10,
+    fam_handles = [Patch(facecolor=colorsys.hls_to_rgb(M.FAMILIES[f][1], 0.45, 0.62),
+                         edgecolor="black", linewidth=0.5, label=M.FAMILIES[f][0]) for f in present]
+    if "rag" in points and points["rag"].any():
+        fam_handles.append(Patch(facecolor="#cccccc", edgecolor="#333333", linewidth=0.5,
+                                 hatch=MARKER_HATCH, label="with RAG (hatched)"))
+    ax.legend(handles=fam_handles, title="Family (darker = larger)", fontsize=9, title_fontsize=10,
               loc="lower left", bbox_to_anchor=(1.02, 0.0), frameon=False)
     fig.tight_layout()
 
     obstacles = [(r["log_params"], r["mean_z"], np.sqrt(big) / 2) for _, r in points.iterrows()]
     obstacles += [(r["log_params"], r[f"z_{g}"], np.sqrt(small) / 2)
                   for _, r in points.iterrows() for g in groups if pd.notna(r.get(f"z_{g}"))]
+    obstacles += trend_pts
     place_labels(ax, [(r["log_params"], r["mean_z"], r["label"], colors[r["model"]])
-                      for _, r in points.iterrows()], obstacles)
+                      for _, r in plain.iterrows()], obstacles)
     return fig
 
 
@@ -307,6 +374,103 @@ def pubmed_points(cells: pd.DataFrame, pubmed: pd.DataFrame, target: Optional[st
     counts = {cancer_key(c): n for c, n in zip(pubmed["cancer_type"], pubmed["pubmed_count"])}
     z["count"] = z["cancer_type"].map(lambda c: counts.get(cancer_key(c)))
     return z.dropna(subset=["count"])
+
+
+def pubmed_rag_points(cells: pd.DataFrame, pubmed: pd.DataFrame, target: Optional[str] = None,
+                      cancers: Optional[List[str]] = None) -> pd.DataFrame:
+    """
+    One row per cancer type for the models that have a RAG run: z_plain = mean over
+    (model, target) of the parametric model's mean z over k, z_rag = the same for
+    their RAG runs (like-for-like: same models, same cancer types). Restricted to
+    target and to cancers (matched with cancer_key) if given.
+    """
+    sub = cells[cells["method_type"].isin(["llm", "rag"])]
+    if target is not None:
+        sub = sub[sub["target"] == target]
+    rag_bases = {M.base_token(r) for r in sub.loc[sub["method_type"] == "rag", "row"]}
+    sub = sub[sub["row"].map(M.base_token).isin(rag_bases)]
+    per = sub.groupby(["row", "target", "cancer_type"])["z"].mean().reset_index()
+    per["rag"] = per["row"].map(M.is_rag)
+    z = per.groupby(["cancer_type", "rag"])["z"].mean().unstack("rag")
+    z = z.rename(columns={False: "z_plain", True: "z_rag"}).dropna().reset_index()
+    counts = {cancer_key(c): n for c, n in zip(pubmed["cancer_type"], pubmed["pubmed_count"])}
+    z["count"] = z["cancer_type"].map(lambda c: counts.get(cancer_key(c)))
+    if cancers is not None:
+        keep = {cancer_key(c) for c in cancers}
+        z = z[z["cancer_type"].map(cancer_key).isin(keep)]
+    return z.dropna(subset=["count"]).sort_values("count").reset_index(drop=True)
+
+
+CANCER_COLORS = ["#1f77b4", "#ff7f0e", "#2ca02c", "#d62728", "#9467bd", "#8c564b", "#e377c2",
+                 "#17becf"]
+CANCER_MARKERS = ["o", "s", "D", "^"]
+
+
+def cancer_styles(cancer_types: List[str]) -> Dict[str, Tuple[str, str]]:
+    """
+    (colour, marker) per cancer type, in the given order (e.g. by PubMed count):
+    8 colours x 4 shapes, so neighbours in that order always differ in colour.
+    """
+    n = len(CANCER_COLORS)
+    return {c: (CANCER_COLORS[i % n], CANCER_MARKERS[(i // n) % len(CANCER_MARKERS)])
+            for i, c in enumerate(cancer_types)}
+
+
+def pubmed_rag_scatter(pts: pd.DataFrame, title: str, ylabel: str,
+                       styles: Optional[Dict[str, Tuple[str, str]]] = None) -> plt.Figure:
+    """
+    Per cancer type (colour x marker, compact legend): parametric mean z (solid) ->
+    RAG mean z (cross-hatched), arrow in between; x = PubMed count (log). Two
+    trends, without and with RAG, each with Spearman r^2.
+    """
+    pts = pts.sort_values("count", ascending=False).reset_index(drop=True)
+    styles = styles or cancer_styles(pts["cancer_type"].tolist())
+    x = np.log10(pts["count"].to_numpy(float))
+    area = 95
+    fig, ax = plt.subplots(figsize=(12.5, 6.6))
+    ax.axhline(0, color="black", linewidth=1, alpha=0.4)
+    handles = []
+    for xi, (_, r) in zip(x, pts.iterrows()):
+        c, mk = styles[r["cancer_type"]]
+        ax.annotate("", (xi, r["z_rag"]), (xi, r["z_plain"]),
+                    arrowprops=dict(arrowstyle="-|>", color=c, linewidth=1.2, shrinkA=4.5, shrinkB=5.5,
+                                    mutation_scale=10, alpha=0.9), zorder=2)
+        ax.scatter(xi, r["z_plain"], s=area, marker=mk, color=c, edgecolors="black", linewidths=0.6,
+                   zorder=4)
+        _hatched(ax, xi, r["z_rag"], area, mk, c, 0.6, 4)
+        handles.append(Line2D([], [], marker=mk, linestyle="", markersize=6.5, color=c,
+                              markeredgecolor="black", markeredgewidth=0.4, label=r["cancer_type"]))
+    trend = []
+    for col, ls, name in (("z_plain", "--", "without RAG"), ("z_rag", ":", "with RAG")):
+        y = pts[col].to_numpy(float)
+        if len(y) >= 3:
+            rho, p = spearmanr(x, y)
+            slope, icept = np.polyfit(x, y, 1)
+            xl = np.linspace(x.min() - 0.1, x.max() + 0.1, 100)
+            ax.plot(xl, slope * xl + icept, color="#444444", linewidth=1.8, linestyle=ls, zorder=1)
+            trend.append(Line2D([], [], color="#444444", linewidth=1.8, linestyle=ls,
+                                label=f"Trend {name} (r² = {rho ** 2:.2f}, p = {p:.2g})"))
+    kind = [Line2D([], [], marker="o", linestyle="", markersize=9, color="#bbbbbb",
+                   markeredgecolor="black", label="Parametric"),
+            Patch(facecolor="#bbbbbb", edgecolor="#333333", hatch=MARKER_HATCH, label="with RAG")]
+    leg = ax.legend(handles=kind + trend, fontsize=9, loc="upper left", bbox_to_anchor=(1.01, 1.0),
+                    frameon=False)
+    ax.add_artist(leg)
+    ncol = 2 if len(handles) > 16 else 1
+    ax.legend(handles=handles, title="Cancer type (by PubMed count)", fontsize=7.5, title_fontsize=9,
+              loc="lower left", bbox_to_anchor=(1.01, 0.0), frameon=False, handletextpad=0.1,
+              labelspacing=0.3, columnspacing=0.8, ncol=ncol, alignment="left")
+    ticks = np.arange(np.floor(x.min()), np.ceil(x.max()) + 1)
+    ax.set_xticks(ticks)
+    ax.set_xticklabels([f"{10 ** t:,.0f}" for t in ticks], fontsize=11)
+    ax.set_xlabel("PubMed publications (log scale)", fontsize=12)
+    ax.set_ylabel(ylabel, fontsize=12)
+    ax.set_title(title, fontsize=13, fontweight="bold")
+    ax.tick_params(axis="y", labelsize=11)
+    ax.grid(True, alpha=0.3)
+    ax.margins(x=0.04, y=0.08)
+    fig.tight_layout()
+    return fig
 
 
 def pubmed_scatter(pts: pd.DataFrame, title: str, ylabel: str) -> plt.Figure:
@@ -361,7 +525,8 @@ def expert_lines(summary: pd.DataFrame) -> plt.Figure:
     axes = axes.flatten()
     for a in axes[len(problems):]:
         a.set_visible(False)
-    models = M.sort_models(summary.loc[summary["method_type"] == "llm", "method"].unique())
+    models = M.sort_models(summary.loc[summary["method_type"].isin(["llm", "rag"]), "method"].unique())
+    base_idx = {b: i for i, b in enumerate(M.sort_models({M.base_token(m) for m in models}))}
     handles = {}
 
     for ax, (target, cancer, who) in zip(axes, problems):
@@ -373,8 +538,9 @@ def expert_lines(summary: pd.DataFrame) -> plt.Figure:
         for i, m in enumerate(models):
             d = cell[(cell["method"] == m) & (cell["k"] <= n_max)].sort_values("k")
             if len(d):
-                h, = ax.plot(d["k"], d["mean_auc"], color=f"C{i % 10}", linewidth=1.2,
-                             alpha=0.7, marker="o", markersize=4)
+                h, = ax.plot(d["k"], d["mean_auc"], color=f"C{base_idx[M.base_token(m)] % 10}",
+                             linewidth=1.2, alpha=0.7, marker="x" if M.is_rag(m) else "o",
+                             markersize=4, linestyle=":" if M.is_rag(m) else "-")
                 handles.setdefault(M.label(m), h)
         for mtype, colour, style, marker, name in [
                 ("random", "#888888", "--", "s", "Random baseline"),

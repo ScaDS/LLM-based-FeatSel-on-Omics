@@ -8,8 +8,11 @@ externally and fetched with `make download-results` (see the main README). Every
 ```
 results/
 ├── responses/                    phase 1: raw provider JSON, one file per LLM answer
+├── responses_rag/<scope>/<mode>/ phase 1 RAG answers (phase 2 reads inference_rag's doc_scope/text_mode)
+├── rag_index/                    persisted LlamaIndex indexes (phase 1 RAG, regenerable)
 ├── response_analysis/            phase 2a
-│   ├── responses.parquet         one row per response (model, target, cancer, k, repeat, parse status, tokens)
+│   ├── responses.parquet         one row per response (model, target, cancer, k, repeat, parse status, tokens);
+│   │                             RAG answers have the model token "<model>__rag"
 │   ├── selections.parquet        one row per returned gene (list position, reported rank, symbol)
 │   ├── gene_status.parquet       selections + exact / rescued / missing + HGNC error category
 │   ├── jaccard_cross_model.csv   mean Jaccard per (model pair, target, k)

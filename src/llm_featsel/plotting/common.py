@@ -4,20 +4,44 @@ from pathlib import Path
 from typing import Optional
 
 import matplotlib.pyplot as plt
+from matplotlib.legend import Legend
 import numpy as np
 import pandas as pd
 
 from llm_featsel.config import evaluation_dir, k_grid, load_config
 
 FS_ROW, EXPERT_ROW = "forward_selection", "expert"
+METHOD_ROWS = ("llm", "rag")          # method types whose rows are single models
+RAG_HATCH = "xxx"                     # RAG runs: same fill colour as the model, cross-hatched (bars)
+MARKER_HATCH, MARKER_HATCH_LW = "xxxxxx", 0.45   # finer cross-hatch for scatter markers
+
+
+def is_rag_label(text: str) -> bool:
+    return str(text).endswith("(RAG)")
+
+
+def emphasize_rag(ticklabels) -> None:
+    """Italic tick labels for RAG runs ("<model> (RAG)")."""
+    for t in ticklabels:
+        if is_rag_label(t.get_text()):
+            t.set_fontstyle("italic")
+
+
+def method_label(method: str) -> str:
+    """Display name of a summary 'method' (model token, or baseline name as is)."""
+    from llm_featsel import models as M
+    return M.label(method) if M.info(method) else method
 
 
 def save(fig: plt.Figure, out_dir: Path, name: str, formats=("png", "pdf"), dpi: int = 300) -> None:
     """Save as out_dir/name.{png,pdf}. Figures are regenerable, so names are stable (no timestamp)."""
     out_dir = Path(out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
+    # every legend, also those re-added with ax.add_artist, must lie inside the saved area
+    legends = [a for ax in fig.axes for a in ax.get_children() if isinstance(a, Legend)]
     for ext in formats:
-        fig.savefig(out_dir / f"{name}.{ext}", bbox_inches="tight", dpi=dpi)
+        fig.savefig(out_dir / f"{name}.{ext}", bbox_inches="tight", dpi=dpi,
+                    bbox_extra_artists=legends)
     from ..config import display_path  # repo-relative: no machine-specific paths in notebooks
     print(f"saved {display_path(out_dir / name)}.{{{','.join(formats)}}}")
 
@@ -37,15 +61,15 @@ def load_summary(cfg: dict) -> pd.DataFrame:
 
 
 def z_cells(summary: pd.DataFrame, ks: Optional[list] = None,
-            types=("llm", FS_ROW, EXPERT_ROW)) -> pd.DataFrame:
+            types=("llm", "rag", FS_ROW, EXPERT_ROW)) -> pd.DataFrame:
     """
     Usable z-scores (random sd > 0) of the given method types, restricted to the
-    gene counts ks (default: every k). Column "row" = model token for LLMs,
-    "forward_selection" / "expert" for the baselines (all expert lists form one row).
+    gene counts ks (default: every k). Column "row" = model token for LLMs and RAG
+    runs, "forward_selection" / "expert" for the baselines (all expert lists form one row).
     """
     z = summary[summary["method_type"].isin(types) & summary["z"].notna()
                 & (summary["random_sd_auc"] > 0)].copy()
     if ks is not None:
         z = z[z["k"].isin(ks)]
-    z["row"] = z["method"].where(z["method_type"] == "llm", z["method_type"])
+    z["row"] = z["method"].where(z["method_type"].isin(METHOD_ROWS), z["method_type"])
     return z

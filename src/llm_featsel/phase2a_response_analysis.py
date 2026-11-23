@@ -3,7 +3,8 @@ Phase 2a: analysis of the LLM responses themselves (no model training).
 
 Steps
 -----
-1. Parse every response JSON into two tidy tables
+1. Parse every response JSON (parametric corpus plus the RAG answers, whose model
+   token gets "__rag"; models in exclude_from_analysis are dropped) into two tidy tables
        responses.parquet   one row per response file
        selections.parquet  one row per returned gene (list position + reported rank)
 2. Error analysis: for every returned gene string, is it a column of the matching
@@ -37,9 +38,9 @@ import pandas as pd
 
 from llm_featsel import hgnc as hgnc_mod
 from llm_featsel.config import display_path, load_config
-from llm_featsel.data import all_datasets, cancer_names, gene_columns
+from llm_featsel.data import all_datasets, gene_columns
 from llm_featsel.models import sort_models
-from llm_featsel.responses import load_corpus
+from llm_featsel.responses import load_responses
 
 
 # ---------------------------------------------------------------------------
@@ -48,12 +49,7 @@ from llm_featsel.responses import load_corpus
 
 def parse_corpus(cfg: dict) -> Tuple[pd.DataFrame, pd.DataFrame]:
     ra = cfg.get("response_analysis", {})
-    responses, selections = load_corpus(
-        cfg["paths"]["responses_dir"],
-        prompt_id    = cfg["inference"].get("prompt_id"),
-        max_repeats  = ra.get("max_repeats"),
-        cancer_names = cancer_names(cfg),
-    )
+    responses, selections = load_responses(cfg, max_repeats=ra.get("max_repeats"))
     print(f"[2a] {len(responses):,} responses, {len(selections):,} returned genes, "
           f"{responses['model'].nunique()} models.")
     bad = responses[responses["parse_status"] == "empty"]

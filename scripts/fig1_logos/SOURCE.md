@@ -5,6 +5,5 @@ The logos are trademarks of their owners and are used only to identify the model
 gemma-color.svg     Gemma 4 (Google)
 qwen-color.svg      Qwen 3.8 (Alibaba)
 zai.svg             GLM 5.3 (Z.ai)
-minimax-color.svg   MiniMax M3
 deepseek-color.svg  DeepSeek V4.1
 gemini-color.svg    Gemini 3.1 Pro (Google)
