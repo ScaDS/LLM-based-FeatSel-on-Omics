@@ -14,7 +14,7 @@ paths:
   forward_selection: data/baselines/forward_selection.json
   expert_selections: data/baselines/expert_gene_selections.json
   knowledge_packs: data/knowledge_packs
-  context_documents: data/contextdocuments   # <NN>-<cancer>-<outcome>/<uuid>/{metadata.json,document.md}
+  context_documents: data/context   # <NN>-<cancer>-<outcome>/<uuid>/{metadata.json,document.md}
   rag_index_dir: results/rag_index           # persisted LlamaIndex indexes
   responses_rag_dir: results/responses_rag   # RAG responses, kept out of the paper corpus
 
@@ -95,7 +95,7 @@ inference:
 
 # -----------------------------------------------------------------------------
 # Phase 1 RAG. Same matrix as inference, but each prompt is given passages
-# retrieved by LlamaIndex from data/contextdocuments (not the whole corpus).
+# retrieved by LlamaIndex from data/context (not the whole corpus).
 # prompt_id is written as {prompt_id}-{doc_scope}-{text_mode}.
 # -----------------------------------------------------------------------------
 inference_rag:
