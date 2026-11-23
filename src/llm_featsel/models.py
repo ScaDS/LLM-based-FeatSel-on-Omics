@@ -26,6 +26,13 @@ MODELS: Dict[str, dict] = {
     "MiniMaxM3":                 dict(label="MiniMax M3",          family="minimax",  params_b=428,   size_label="MiniMax M3 (428B)"),
     "DeepSeekV41Flash":          dict(label="DeepSeek V4.1 Flash", family="deepseek", params_b=748,   size_label="DeepSeek V4.1 Flash (748B)"),
     "gemini31propreview":        dict(label="Gemini 3.1 Pro",      family="gemini",   params_b=None,  closed_rank=2),
+    # RAG condition of the same model (token + "__rag"). Exact keys, so
+    # canonical_token does not fold them back onto the parametric run.
+    # Only the with-rag figure set contains these tokens.
+    "gemma426BA4Bit__rag":       dict(label="Gemma 4 26B-A4B (RAG)",     family="gemma",    params_b=25.2,  size_label="Gemma 4 26B-A4B (RAG)"),
+    "Qwen3827B__rag":            dict(label="Qwen 3.8 27B (RAG)",        family="qwen",     params_b=27,    size_label="Qwen 3.8 27B (RAG)"),
+    "GLM53Flash__rag":           dict(label="GLM 5.3 Flash (RAG)",       family="glm",      params_b=320,   size_label="GLM 5.3 Flash (RAG)"),
+    "DeepSeekV41Flash__rag":     dict(label="DeepSeek V4.1 Flash (RAG)", family="deepseek", params_b=748,   size_label="DeepSeek V4.1 Flash (RAG)"),
 }
 
 # Family blocks in plotting order (closed models last); legend name and HLS hue.
