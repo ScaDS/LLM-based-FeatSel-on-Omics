@@ -144,7 +144,7 @@ identical folds.
 
 **Baselines.** *Forward selection*: 10 genes chosen by sequential forward selection
 on the full dataset. It is an optimistic, data-leaking upper reference, not a fair
-competitor. *Expert*: ranked lists curated by four domain experts for 12
+competitor. *Expert*: ranked lists curated by five domain experts for 14
 (target, cancer type) problems, evaluated at every k up to the number of list genes
 found in the dataset. Where several experts answered the same problem, each list is
 evaluated on its own against the shared random null. The overview figures (4a, 5a)
