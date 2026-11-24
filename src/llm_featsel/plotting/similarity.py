@@ -134,3 +134,110 @@ def plot_consensus(tab: pd.DataFrame, title: str) -> plt.Figure:
     ax.set_title(title, fontsize=14, fontweight="bold", pad=10)
     fig.tight_layout()
     return fig
+
+
+# ---------------------------------------------------------------------------
+# Expert genes vs LLM selections (supplement to the consensus figure)
+# ---------------------------------------------------------------------------
+
+def expert_gene_summary(experts: dict, responses: pd.DataFrame, selections: pd.DataFrame,
+                        top_k: int = 20) -> pd.DataFrame:
+    """
+    Aggregated view of the expert survey: genes x (Expert1..n, "LLM", "LLM (RAG)").
+
+    experts: {(target, cancer_key): [{"expert", "genes"}]} as loaded by
+    phase2b_ml_evaluation.load_expert_selections.
+    Expert column = share of that expert's lists (one per problem answered) that
+    contain the gene. LLM columns = share of the answers to the same expert problems
+    (pooled over problems and k) whose top-k contains the gene, averaged over the
+    parametric models ("LLM") or the RAG runs ("LLM (RAG)"); same definition as the
+    consensus figure, restricted to the expert problems. Symbols are matched as written.
+    Rows: the top_k expert genes, ranked by number of experts choosing them, then by
+    number of lists, then by mean rank. Columns n_experts / n_lists keep the ranking keys.
+    """
+    from llm_featsel.data import cancer_key
+
+    names = sorted({e["expert"] for lists in experts.values() for e in lists}, key=lambda e: (len(e), e))
+    n_lists = {e: sum(any(x["expert"] == e for x in lists) for lists in experts.values()) for e in names}
+    hits, ranks = {}, {}
+    for lists in experts.values():
+        for e in lists:
+            for r, g in enumerate(e["genes"], 1):
+                hits.setdefault(g, {}).setdefault(e["expert"], 0)
+                hits[g][e["expert"]] += 1
+                ranks.setdefault(g, []).append(r)
+    order = sorted(hits, key=lambda g: (-len(hits[g]), -sum(hits[g].values()), np.mean(ranks[g]), g))
+
+    probs = set(experts)
+    resp = responses[[(t, cancer_key(c)) in probs for t, c in zip(responses["target"], responses["cancer_type"])]]
+    ranked = selections[selections["response_id"].isin(resp["response_id"])]
+    ranked = ranked.sort_values(["response_id", "rank", "position"], kind="stable")
+    ranked = ranked.merge(resp[["response_id", "k"]].rename(columns={"k": "k_req"}), on="response_id")
+    ranked["slot"] = ranked.groupby("response_id").cumcount()
+    top = ranked[ranked["slot"] < ranked["k_req"]].drop_duplicates(["response_id", "symbol"])
+    freq = (top.groupby(["symbol", "model"]).size().unstack("model")
+               .div(resp.groupby("model").size()).fillna(0.0))
+    plain = [m for m in freq.columns if not M.is_rag(m)]
+    rag = [m for m in freq.columns if M.is_rag(m)]
+
+    rows = []
+    for g in order[:top_k]:
+        row = dict(gene=g, n_experts=len(hits[g]), n_lists=sum(hits[g].values()))
+        row.update({e: hits[g].get(e, 0) / n_lists[e] for e in names})
+        f = freq.loc[g] if g in freq.index else pd.Series(0.0, index=freq.columns)
+        row["LLM"] = f[plain].mean() if plain else np.nan
+        row["LLM (RAG)"] = f[rag].mean() if rag else np.nan
+        rows.append(row)
+    out = pd.DataFrame(rows).set_index("gene")
+    out.attrs["n_lists"] = n_lists
+    return out
+
+
+def plot_expert_gene_summary(tab: pd.DataFrame, title: str) -> plt.Figure:
+    """
+    Left block: one column per expert (purple; text = lists with the gene / lists of
+    the expert). Right block: mean LLM selection frequency without and with RAG
+    (colour scale of the consensus figure).
+    """
+    experts = [c for c in tab.columns if c.startswith("Expert")]
+    llm_cols = [c for c in ("LLM", "LLM (RAG)") if c in tab.columns]
+    n_lists = tab.attrs.get("n_lists", {})
+    n = len(tab)
+    fig, (ax_e, ax_l) = plt.subplots(
+        1, 2, figsize=(0.95 * (len(experts) + len(llm_cols)) + 3.6, 0.36 * n + 2.0),
+        gridspec_kw=dict(width_ratios=[len(experts), len(llm_cols)], wspace=0.04))
+    em = tab[experts].to_numpy(float)
+    ax_e.imshow(np.ma.masked_equal(em, 0), cmap="Purples", aspect="auto", vmin=-0.15, vmax=1.15)
+    lm = tab[llm_cols].to_numpy(float)
+    vmax = max(np.nanmax(lm), 1e-9)
+    im = ax_l.imshow(lm * 100, cmap="YlGnBu", aspect="auto", vmin=0, vmax=vmax * 100)
+    for i, g in enumerate(tab.index):
+        for j, e in enumerate(experts):
+            if em[i, j] > 0:
+                nl = n_lists.get(e)
+                txt = f"{round(em[i, j] * nl)}/{nl}" if nl else f"{em[i, j]:.0%}"
+                ax_e.text(j, i, txt, ha="center", va="center", fontsize=9,
+                          color="white" if em[i, j] > 0.6 else "black")
+        for j in range(len(llm_cols)):
+            v = lm[i, j]
+            if not np.isnan(v):
+                ax_l.text(j, i, f"{v:.1%}", ha="center", va="center", fontsize=9,
+                          color="white" if v > vmax * 0.6 else "black")
+    ax_e.set_yticks(range(n))
+    ax_e.set_yticklabels(tab.index, fontsize=11)
+    ax_e.set_xticks(range(len(experts)))
+    ax_e.set_xticklabels(experts, rotation=35, ha="right", fontsize=11)
+    ax_l.set_yticks([])
+    ax_l.set_xticks(range(len(llm_cols)))
+    ax_l.set_xticklabels(llm_cols, rotation=35, ha="right", fontsize=11)
+    emphasize_rag(ax_l.get_xticklabels())
+    for ax in (ax_e, ax_l):
+        ax.set_xticks(np.arange(-0.5, ax.get_xlim()[1], 1), minor=True)
+        ax.set_yticks(np.arange(-0.5, n, 1), minor=True)
+        ax.grid(which="minor", color="white", linewidth=0.8)
+        ax.tick_params(which="both", length=0)
+        ax.spines[:].set_visible(False)
+    cb = fig.colorbar(im, ax=ax_l, fraction=0.12, pad=0.06)
+    cb.set_label("LLM selection frequency (%)", fontsize=10)
+    fig.suptitle(title, fontsize=13, fontweight="bold")
+    return fig

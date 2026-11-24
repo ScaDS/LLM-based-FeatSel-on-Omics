@@ -37,3 +37,8 @@ every LLM response produced for it.
 | `forward_selection.json` | `pip install -e .[fs]` then `python -m llm_featsel.build_forward_selection` (hours) |
 
 `expert_gene_selections.json` was curated by hand and cannot be regenerated.
+Four expert strings that are not HGNC symbols were replaced by a representative
+family member (the original is kept in `symbol_original`): ALDH1 → ALDH1A1,
+COL1A → COL1A1 (two lists), DNMT3 → DNMT3A. IFI40 has no clear counterpart and
+is left as written; it counts as a missing gene in the evaluation
+(`results/logs/expert_symbol_revision_2026-11-24.log`).

@@ -7,7 +7,7 @@ summary table.
   size_scaling           open-weight models: z vs log10(parameters)
   pubmed_scatter         cancer types: mean LLM z vs PubMed publication count
   pubmed_rag_scatter     the same for the models with a RAG run: parametric -> RAG arrow
-  expert_lines           AUC vs k for each expert-covered problem
+  expert_lines           AUC vs k: one column per expert (its problems as rows), LLMs bundled
 
 z = (mean AUC - mean random AUC) / sd random AUC at the same (target, cancer, k).
 All overview heatmaps share one fixed colour scale (-vmax .. +vmax). RAG runs
@@ -82,8 +82,13 @@ def _heatmap(ax, mat: np.ndarray, norm: Normalize, separators: List[int], vertic
     return im
 
 
-def overview_by_target_k(cells: pd.DataFrame, vmax: float = 2.5) -> Tuple[plt.Figure, pd.DataFrame]:
-    """Rows = methods, columns = target x k (LLM k grid); cell = mean z over cancer types."""
+def overview_by_target_k(cells: pd.DataFrame, vmax: float = 2.5,
+                         expert_note: bool = True) -> Tuple[plt.Figure, pd.DataFrame]:
+    """
+    Rows = methods, columns = target x k (LLM k grid); cell = mean z over cancer types.
+    expert_note: label the expert row "Expert*" and explain below the heatmap that it
+    averages over the few problems with an expert list only.
+    """
     rows = row_order(cells)
     piv = cells.groupby(["row", "target", "k"])["z"].mean().unstack(["target", "k"]).reindex(rows)
     llm = cells[cells["method_type"] == "llm"]
@@ -94,9 +99,19 @@ def overview_by_target_k(cells: pd.DataFrame, vmax: float = 2.5) -> Tuple[plt.Fi
     fig, ax = plt.subplots(figsize=(0.36 * len(cols) + 2.4, 0.38 * len(rows) + 2.6))
     norm = Normalize(-vmax, vmax)
     im = _heatmap(ax, piv.to_numpy(float), norm, group_breaks(rows), vertical=False)
+    note = expert_note and EXPERT_ROW in rows
     ax.set_yticks(range(len(rows)))
-    ax.set_yticklabels([row_label(r) for r in rows], fontsize=9)
+    ax.set_yticklabels([row_label(r) + ("*" if note and r == EXPERT_ROW else "") for r in rows],
+                       fontsize=9)
     emphasize_rag(ax.get_yticklabels())
+    if note:
+        n_ex = cells.loc[cells["row"] == EXPERT_ROW, ["target", "cancer_type"]].drop_duplicates()
+        n_all = llm[["target", "cancer_type"]].drop_duplicates()
+        from matplotlib.transforms import ScaledTranslation
+        ax.text(0, 0, f"* Expert lists exist for only {len(n_ex)} of {len(n_all)} target × cancer type "
+                "combinations; the Expert row averages over these.",
+                transform=ax.transAxes + ScaledTranslation(0, -78 / 72, fig.dpi_scale_trans),
+                ha="left", va="top", fontsize=8.5, fontstyle="italic", color="#333333", clip_on=False)
     ax.set_xticks(range(len(cols)))
     ax.set_xticklabels([str(k) for _, k in cols], fontsize=8)
     ax.set_xlabel("Number of genes k", fontsize=10, labelpad=34)
@@ -508,72 +523,90 @@ def pubmed_scatter(pts: pd.DataFrame, title: str, ylabel: str) -> plt.Figure:
 # Expert baseline
 # ---------------------------------------------------------------------------
 
+LLM_BUNDLES = (("llm", "LLMs without RAG", "#2E6FA7", "-", "o"),
+               ("rag", "LLMs with RAG", "#2A9D8F", ":", "X"))
+BASELINES = (("random", "Random baseline", "#888888", "--", "s"),
+             ("forward_selection", "Forward selection", "#E07B3A", "-", "D"),
+             ("expert", "Expert list", "#7B3FA0", "-", "*"))
+
+
 def expert_lines(summary: pd.DataFrame) -> plt.Figure:
     """
-    One panel per expert list, i.e. per (target, cancer, expert): mean AUC vs k for
-    every LLM, random (+-1 sd), forward selection (+-1 sd) and the expert list (+-1 sd);
-    arrows mark expert k's significantly better/worse than random (own BH family).
-    Experts on the same problem get separate panels with the same LLM/random/FS lines.
+    One column per expert; its rows are the (cancer type, target) problems that expert
+    answered (no empty panels, except where an expert answered fewer problems than
+    others). Each panel has its own y-range: mean AUC vs k for the expert list, forward
+    selection and random (+-1 sd over folds/draws), and the LLMs bundled into two
+    lines, without and with RAG (mean over models, band = +-1 sd across models).
+    Arrows mark expert k's significantly better/worse than random (own BH family).
     """
     ex = summary[summary["method_type"] == "expert"]
-    problems = (ex[["target", "cancer_type", "method"]].drop_duplicates()
-                  .sort_values(["target", "cancer_type", "method"]).itertuples(index=False))
-    problems = list(problems)
-    n_cols = min(3, len(problems))
-    n_rows = (len(problems) + n_cols - 1) // n_cols
-    fig, axes = plt.subplots(n_rows, n_cols, figsize=(5.5 * n_cols, 4.2 * n_rows), squeeze=False)
-    axes = axes.flatten()
-    for a in axes[len(problems):]:
-        a.set_visible(False)
-    models = M.sort_models(summary.loc[summary["method_type"].isin(["llm", "rag"]), "method"].unique())
-    base_idx = {b: i for i, b in enumerate(M.sort_models({M.base_token(m) for m in models}))}
+    experts = sorted(ex["method"].unique(), key=lambda e: (len(e), e))
+    per_expert = {e: list(ex.loc[ex["method"] == e, ["cancer_type", "target"]].drop_duplicates()
+                            .sort_values(["cancer_type", "target"]).itertuples(index=False))
+                  for e in experts}
+    n_r, n_c = max(len(v) for v in per_expert.values()), len(experts)
+    fw, fh = 3.3 * n_c + 0.6, 2.7 * n_r + 1.9
+    fig, axes = plt.subplots(n_r, n_c, figsize=(fw, fh), squeeze=False)
+    fig.subplots_adjust(left=0.75 / fw, right=1 - 0.15 / fw, top=1 - 1.45 / fh, bottom=1.0 / fh,
+                        wspace=0.28, hspace=0.62)
     handles = {}
 
-    for ax, (target, cancer, who) in zip(axes, problems):
-        cell = summary[(summary["target"] == target) & (summary["cancer_type"] == cancer)]
-        cell = cell[(cell["method_type"] != "expert") | (cell["method"] == who)]
-        er = cell[cell["method_type"] == "expert"].sort_values("k")
-        n_max = int(er["k"].max())
-        xs = list(range(1, n_max + 1))
-        for i, m in enumerate(models):
-            d = cell[(cell["method"] == m) & (cell["k"] <= n_max)].sort_values("k")
-            if len(d):
-                h, = ax.plot(d["k"], d["mean_auc"], color=f"C{base_idx[M.base_token(m)] % 10}",
-                             linewidth=1.2, alpha=0.7, marker="x" if M.is_rag(m) else "o",
-                             markersize=4, linestyle=":" if M.is_rag(m) else "-")
-                handles.setdefault(M.label(m), h)
-        for mtype, colour, style, marker, name in [
-                ("random", "#888888", "--", "s", "Random baseline"),
-                ("forward_selection", "#E07B3A", "-", "D", "Forward selection"),
-                ("expert", "#7B3FA0", "-", "*", "Expert")]:
-            d = cell[(cell["method_type"] == mtype) & (cell["k"].isin(xs))].sort_values("k")
-            if d.empty:
+    for j, who in enumerate(experts):
+        for i in range(n_r):
+            ax = axes[i, j]
+            if i >= len(per_expert[who]):
+                ax.set_axis_off()
                 continue
-            h, = ax.plot(d["k"], d["mean_auc"], color=colour, linestyle=style, marker=marker,
-                         markersize=9 if marker == "*" else 5,
-                         linewidth=2.4 if name == "Expert" else 2, zorder=5)
-            ax.fill_between(d["k"], d["mean_auc"] - d["sd_auc"], d["mean_auc"] + d["sd_auc"],
-                            color=colour, alpha=0.12)
-            handles.setdefault(name, h)
-        for _, r in er.iterrows():
-            if r["label"] in ("better", "worse"):
-                ax.annotate("↑" if r["label"] == "better" else "↓", (r["k"], r["mean_auc"]),
-                            textcoords="offset points", xytext=(0, 8), ha="center",
-                            fontsize=11, color="#7B3FA0", fontweight="bold")
-        ax.set_title(f"{cancer}\n{TARGET_LABELS.get(target, target)}  ({who})",
-                     fontsize=9.5, fontweight="bold")
-        ax.set_xlim(0.5, n_max + 0.5)
-        ax.set_xticks(xs)
-        ax.set_ylim(0, 1)
-        ax.axhline(0.5, color="black", linewidth=0.6, alpha=0.4)
-        ax.set_xlabel("Number of genes", fontsize=9)
-        ax.set_ylabel("Mean AUC", fontsize=9)
-        ax.grid(True, alpha=0.3)
+            cancer, target = per_expert[who][i]
+            cell = summary[(summary["target"] == target) & (summary["cancer_type"] == cancer)]
+            er = cell[(cell["method_type"] == "expert") & (cell["method"] == who)].sort_values("k")
+            n_max = int(er["k"].max())
+            xs = list(range(1, n_max + 1))
+            for mtype, name, colour, style, marker in LLM_BUNDLES:
+                d = cell[(cell["method_type"] == mtype) & (cell["k"] <= n_max)]
+                if d.empty:
+                    continue
+                g = d.groupby("k")["mean_auc"].agg(["mean", "std", "size"]).reset_index()
+                h, = ax.plot(g["k"], g["mean"], color=colour, linestyle=style, marker=marker,
+                             markersize=4.5, linewidth=1.8, zorder=4)
+                ax.fill_between(g["k"], g["mean"] - g["std"].fillna(0), g["mean"] + g["std"].fillna(0),
+                                color=colour, alpha=0.15, linewidth=0)
+                handles.setdefault(f"{name} (mean ± SD across {g['size'].max()} models)", h)
+            for mtype, name, colour, style, marker in BASELINES:
+                d = (er if mtype == "expert" else
+                     cell[(cell["method_type"] == mtype) & (cell["k"].isin(xs))].sort_values("k"))
+                if d.empty:
+                    continue
+                expert = mtype == "expert"
+                h, = ax.plot(d["k"], d["mean_auc"], color=colour, linestyle=style, marker=marker,
+                             markersize=8 if expert else 4, linewidth=2.2 if expert else 1.6,
+                             zorder=5 if expert else 3)
+                ax.fill_between(d["k"], d["mean_auc"] - d["sd_auc"], d["mean_auc"] + d["sd_auc"],
+                                color=colour, alpha=0.12, linewidth=0)
+                handles.setdefault(f"{name} (± SD)", h)
+            for _, r in er.iterrows():
+                if r["label"] in ("better", "worse"):
+                    ax.annotate("↑" if r["label"] == "better" else "↓", (r["k"], r["mean_auc"]),
+                                textcoords="offset points", xytext=(0, 7), ha="center",
+                                fontsize=11, color="#7B3FA0", fontweight="bold")
+            ax.set_xlim(0.5, n_max + 0.5)
+            ax.set_xticks(xs)
+            ax.tick_params(labelsize=7.5)
+            ax.margins(y=0.15)
+            ax.axhline(0.5, color="black", linewidth=0.6, alpha=0.4)
+            ax.grid(True, alpha=0.3)
+            ax.set_title(f"{cancer}\n{TARGET_LABELS.get(target, target)}", fontsize=8.5)
+            ax.set_ylabel("Mean AUC", fontsize=7.5, labelpad=2)
+            if i == len(per_expert[who]) - 1:
+                ax.set_xlabel("Number of genes k", fontsize=8)
 
-    fig.legend(handles.values(), handles.keys(), loc="lower center", ncol=min(6, len(handles)),
-               fontsize=8.5, frameon=False, bbox_to_anchor=(0.5, -0.02))
-    fig.suptitle("Expert-curated genes vs LLM, forward selection and random\n"
-                 "(↑/↓: expert significantly better/worse than random, separate BH family)",
+    for j, who in enumerate(experts):
+        bb = axes[0, j].get_position()
+        fig.text((bb.x0 + bb.x1) / 2, bb.y1 + 0.62 / fh, who, ha="center", va="bottom",
                  fontsize=12, fontweight="bold")
-    fig.tight_layout(rect=(0, 0.05, 1, 1 - 0.35 / fig.get_figheight()))  # room for the suptitle
+    fig.legend(handles.values(), handles.keys(), loc="upper center", ncol=3, fontsize=8.5,
+               frameon=False, bbox_to_anchor=(0.5, 0.42 / fh), bbox_transform=fig.transFigure)
+    fig.suptitle("Expert-curated genes vs LLMs, forward selection and random\n"
+                 "(↑/↓: expert list significantly better/worse than random, separate BH family)",
+                 fontsize=12, fontweight="bold", y=1 - 0.08 / fh)
     return fig

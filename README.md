@@ -98,7 +98,8 @@ so the results do not depend on processing order or on `n_jobs`.
 | 5b | PubMed research volume vs performance, parametric → RAG (all cancer types) | 04 | `main/fig5b_pubmed_scatter_all_targets` |
 | S | Error shares per model/target, top 5 per model | 01 | `supplement/S_error_*`, `S_top_error_genes_*` |
 | S | Jaccard and consensus per target | 02 | `supplement/S_jaccard_*`, `S_gene_consensus_*` |
-| S | Size vs performance per target; expert line plots | 03 | `supplement/S_open_weight_size_scaling_*`, `S_expert_comparison_lines` |
+| S | Top 20 expert-survey genes per expert vs mean LLM selection frequency without / with RAG | 02 | `supplement/S_expert_gene_overlap` |
+| S | Size vs performance per target; expert line plots (one column per expert, LLMs bundled without / with RAG) | 03 | `supplement/S_open_weight_size_scaling_*`, `S_expert_comparison_lines` |
 | S | Fig. 5a for all cancer types; PubMed scatter over all LLMs; parametric → RAG per target | 04 | `supplement/S_overview_by_cancer_all`, `S_pubmed_scatter_*` |
 
 Each figure is also written as a CSV of the plotted values to `results/figures/tables/`.

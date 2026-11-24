@@ -38,10 +38,12 @@ def save(fig: plt.Figure, out_dir: Path, name: str, formats=("png", "pdf"), dpi:
     out_dir = Path(out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
     # every legend, also those re-added with ax.add_artist, must lie inside the saved area
+    # (bbox_extra_artists replaces matplotlib's default list, so keep figure-level texts too)
     legends = [a for ax in fig.axes for a in ax.get_children() if isinstance(a, Legend)]
+    extra = fig.get_default_bbox_extra_artists() + legends
     for ext in formats:
         fig.savefig(out_dir / f"{name}.{ext}", bbox_inches="tight", dpi=dpi,
-                    bbox_extra_artists=legends)
+                    bbox_extra_artists=extra)
     from ..config import display_path  # repo-relative: no machine-specific paths in notebooks
     print(f"saved {display_path(out_dir / name)}.{{{','.join(formats)}}}")
 
