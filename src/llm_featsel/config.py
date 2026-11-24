@@ -42,6 +42,31 @@ def _resolve(root: Path, value: Optional[str]) -> Optional[Path]:
     return p if p.is_absolute() else root / p
 
 
+def _deep_merge(base: dict, override: dict) -> dict:
+    """base updated by override; nested dicts are merged, everything else replaced."""
+    out = dict(base)
+    for k, v in override.items():
+        out[k] = _deep_merge(out[k], v) if isinstance(v, dict) and isinstance(out.get(k), dict) else v
+    return out
+
+
+def _read_yaml(path: Path, _seen: tuple = ()) -> dict:
+    """
+    Parse a config file. A file with `extends: <other.yaml>` (relative to its own
+    folder) inherits that file and overrides only the keys it sets, e.g. the TabPFN
+    run config changes `evaluation` and keeps everything else.
+    """
+    path = path.resolve()
+    if path in _seen:
+        raise ValueError(f"config 'extends' cycle: {[str(p) for p in _seen + (path,)]}")
+    with open(path, encoding="utf-8") as f:
+        cfg = yaml.safe_load(f) or {}
+    parent = cfg.pop("extends", None)
+    if parent:
+        cfg = _deep_merge(_read_yaml(path.parent / parent, _seen + (path,)), cfg)
+    return cfg
+
+
 def load_config(path: Optional[str] = None) -> dict:
     """
     Load the experiment config and resolve its paths.
@@ -55,8 +80,7 @@ def load_config(path: Optional[str] = None) -> dict:
     """
     root = repo_root()
     cfg_path = _resolve(root, path or os.environ.get("LLMFS_CONFIG") or DEFAULT_CONFIG)
-    with open(cfg_path, encoding="utf-8") as f:
-        cfg = yaml.safe_load(f)
+    cfg = _read_yaml(cfg_path)
 
     cfg["root"] = root
     cfg["config_path"] = cfg_path
@@ -78,9 +102,15 @@ def _validate(cfg: dict) -> None:
     ks = [g["n_genes"] for g in cfg["gene_config"]]
     if len(ks) != len(set(ks)):
         raise ValueError(f"gene_config lists an n_genes value twice: {ks}")
-    clf = cfg.get("evaluation", {}).get("classifier", "LogisticRegression")
+    ev = cfg.get("evaluation", {})
+    clf = ev.get("classifier", "LogisticRegression")
     if clf not in ("LogisticRegression", "TabPFN"):
         raise ValueError(f"evaluation.classifier must be LogisticRegression or TabPFN, got {clf!r}")
+    bad = set(ev.get("baselines", [])) - {"forward_selection", "expert"}
+    if bad:
+        raise ValueError(f"evaluation.baselines may contain forward_selection and expert, got {sorted(bad)}")
+    if int(ev.get("tabpfn_workers", 1)) < 1:
+        raise ValueError("evaluation.tabpfn_workers must be >= 1")
 
 
 def rag_responses(cfg: dict):

@@ -28,8 +28,15 @@ Outputs (paths.evaluation_dir/<classifier>/):
     skipped_cells.csv  datasets skipped (missing file, minority class too small)
     run_info.json      settings, package versions, timing
 
+Split runs (HPC, one job per part; see hpc/README.md):
+    parts/part_<i>-of-<N>.{parquet,json}   fold scores and metadata of one part;
+                       --merge checks that all parts are present and writes the
+                       outputs above (statistics need all datasets together)
+
 Usage:
     python -m llm_featsel.phase2b_ml_evaluation [--config ...] [--n-jobs N]
+    python -m llm_featsel.phase2b_ml_evaluation --part I --total-parts N [--config ...]
+    python -m llm_featsel.phase2b_ml_evaluation --merge [--config ...]
 """
 
 import argparse
@@ -135,11 +142,20 @@ def evaluate_cell(target: str, cancer: str, path: str, llm_lists: List[dict],
     seed, clf, device = ev["seed"], ev["classifier"], ev.get("tabpfn_device", "auto")
     ckey = cancer_key(cancer)
     rows = []
+    # Folds and classifier seed depend only on the gene set (see cross_validated_auc),
+    # so an identical set (e.g. the same k=1 gene from several answers) gets identical
+    # scores; it is evaluated once per dataset. With TabPFN this saves ~20 % of fits.
+    cache: Dict[tuple, Optional[np.ndarray]] = {}
 
     def run(method, mtype, k, repeat, genes, **extra):
-        try:
-            aucs = cross_validated_auc(df, genes, tgt, clf, seed, min_min, device)
-        except InsufficientSamplesError:
+        key = tuple(sorted({g.upper() for g in genes}))
+        if key not in cache:
+            try:
+                cache[key] = cross_validated_auc(df, genes, tgt, clf, seed, min_min, device)
+            except InsufficientSamplesError:
+                cache[key] = None
+        aucs = cache[key]
+        if aucs is None:
             return
         for fold, auc in enumerate(aucs):
             rows.append(dict(method=method, method_type=mtype, target=target,
@@ -184,7 +200,7 @@ def evaluate_cell(target: str, cancer: str, path: str, llm_lists: List[dict],
             rng = random.Random(derive_seed(seed, "random_genes", tgt, ckey, k, draw))
             run(RANDOM, RANDOM, k, draw, rng.sample(gene_pool, k))
 
-    return dict(rows=rows, skip=None)
+    return dict(rows=rows, skip=None, n_evaluations=len(cache))
 
 
 # ---------------------------------------------------------------------------
@@ -250,19 +266,22 @@ def summarise(scores: pd.DataFrame, fdr: float) -> pd.DataFrame:
 # ---------------------------------------------------------------------------
 
 def build_tasks(cfg: dict):
+    """One task per dataset, sorted by (target, cancer type), plus the cells with
+    LLM answers but no dataset file. Baselines not in evaluation.baselines are left out."""
     ev = cfg["evaluation"]
+    baselines = set(ev.get("baselines", [FS, EXPERT]))
     _responses, selections = load_responses(cfg, max_repeats=ev.get("max_repeats"))
     sel = selections.sort_values(["response_id", "position"])
     lists = (sel.groupby(["response_id", "model", "target", "cancer_type", "k", "repeat"])["symbol"]
                 .apply(list).reset_index())
-    fs = load_forward_selection(cfg["paths"].get("forward_selection"))
-    ex = load_expert_selections(cfg["paths"].get("expert_selections"))
+    fs = load_forward_selection(cfg["paths"].get("forward_selection")) if FS in baselines else {}
+    ex = load_expert_selections(cfg["paths"].get("expert_selections")) if EXPERT in baselines else {}
     ks = k_grid(cfg)
 
     tasks, skipped = [], []
     datasets = all_datasets(cfg)
     by_cell = {key: grp for key, grp in lists.groupby(["target", "cancer_type"])}
-    for (target, cancer), path in datasets.items():
+    for (target, cancer), path in sorted(datasets.items()):
         grp = by_cell.get((target, cancer))
         llm_lists = [] if grp is None else [
             dict(model=r.model, k=int(r.k), repeat=int(r.repeat), genes=r.symbol)
@@ -270,58 +289,145 @@ def build_tasks(cfg: dict):
         tasks.append(dict(target=target, cancer=cancer, path=str(path), llm_lists=llm_lists,
                           fs_genes=fs.get((target, cancer_key(cancer))),
                           experts=ex.get((target, cancer_key(cancer))), ks=ks))
-    for (target, cancer) in set(by_cell) - set(datasets):
+    for (target, cancer) in sorted(set(by_cell) - set(datasets)):
         skipped.append(dict(target=target, cancer_type=cancer, reason="no dataset file"))
     return tasks, skipped
 
 
-def run(cfg: dict, n_jobs: Optional[int] = None) -> None:
+def part_of(tasks: List[dict], part: int, total_parts: int) -> List[dict]:
+    """Round-robin share of the (sorted) datasets for one job of a split run."""
+    if not 0 <= part < total_parts:
+        raise ValueError(f"--part must be in 0..{total_parts - 1}, got {part}")
+    return tasks[part::total_parts]
+
+
+def _versions() -> dict:
+    import importlib.metadata as md
+    out = dict(python=platform.python_version())
+    for pkg in ("numpy", "pandas", "scikit-learn", "scipy", "torch", "tabpfn"):
+        try:
+            out[pkg.replace("-", "_")] = md.version(pkg)
+        except md.PackageNotFoundError:
+            pass
+    return out
+
+
+def _evaluate(cfg: dict, tasks: List[dict], n_jobs: Optional[int]):
+    """Run evaluate_cell over tasks. Returns (fold-score rows, skipped cells, n evaluations)."""
+    ev = dict(cfg["evaluation"])
+    if n_jobs is None:     # TabPFN: processes sharing one GPU; else CPU processes
+        n_jobs = int(ev.get("tabpfn_workers", 1)) if ev["classifier"] == "TabPFN" else ev.get("n_jobs", -1)
+    hgnc_path = str(cfg["paths"]["hgnc"]) if cfg["paths"].get("hgnc") else None
+    print(f"[2b] {len(tasks)} datasets, classifier={ev['classifier']}, seed={ev['seed']}, "
+          f"baselines={ev.get('baselines', [FS, EXPERT])}, n_jobs={n_jobs}", flush=True)
+    results = Parallel(n_jobs=n_jobs, verbose=5)(
+        delayed(evaluate_cell)(**t, ev=ev, hgnc_path=hgnc_path) for t in tasks)
+    rows, skipped, n_eval = [], [], 0
+    for t, res in zip(tasks, results):
+        rows += res["rows"]
+        n_eval += res.get("n_evaluations", 0)
+        if res["skip"]:
+            skipped.append(dict(target=t["target"], cancer_type=t["cancer"], reason=res["skip"]))
+    return rows, skipped, n_eval
+
+
+def _finalize(cfg: dict, scores: pd.DataFrame, skipped: List[dict], extra_info: dict) -> None:
+    """Write scores, skipped cells, summary (z, p, BH q) and run_info."""
     ev = dict(cfg["evaluation"])
     out = evaluation_dir(cfg)
     out.mkdir(parents=True, exist_ok=True)
-    n_jobs = n_jobs if n_jobs is not None else ev.get("n_jobs", -1)
-    if ev["classifier"] == "TabPFN":
-        n_jobs = 1          # one GPU: do not fan out
-    hgnc_path = str(cfg["paths"]["hgnc"]) if cfg["paths"].get("hgnc") else None
-
-    tasks, skipped = build_tasks(cfg)
-    print(f"[2b] {len(tasks)} datasets, classifier={ev['classifier']}, seed={ev['seed']}, "
-          f"n_jobs={n_jobs}")
-    t0 = time.time()
-    results = Parallel(n_jobs=n_jobs, verbose=5)(
-        delayed(evaluate_cell)(**t, ev=ev, hgnc_path=hgnc_path) for t in tasks)
-
-    rows = []
-    for t, res in zip(tasks, results):
-        rows += res["rows"]
-        if res["skip"]:
-            skipped.append(dict(target=t["target"], cancer_type=t["cancer"], reason=res["skip"]))
-    scores = pd.DataFrame(rows)
     scores.to_parquet(out / "scores.parquet", index=False)
     pd.DataFrame(skipped, columns=["target", "cancer_type", "reason"]).to_csv(
         out / "skipped_cells.csv", index=False)
-    print(f"[2b] {len(scores):,} fold scores in {time.time() - t0:.0f}s; "
-          f"{len(skipped)} cells skipped.")
-
     summary = summarise(scores, ev["fdr"])
     summary.to_csv(out / "summary.csv", index=False)
-
-    import sklearn, scipy
     (out / "run_info.json").write_text(json.dumps(dict(
         finished=datetime.now().isoformat(timespec="seconds"),
-        config=display_path(cfg["config_path"]), evaluation=ev,
-        python=platform.python_version(), numpy=np.__version__, pandas=pd.__version__,
-        scikit_learn=sklearn.__version__, scipy=scipy.__version__,
+        config=display_path(cfg["config_path"]), evaluation=ev, **_versions(), **extra_info,
     ), indent=2, default=str))
     print(f"[2b] Done. Outputs in {display_path(out)}")
+
+
+def run(cfg: dict, n_jobs: Optional[int] = None, part: Optional[int] = None,
+        total_parts: Optional[int] = None) -> None:
+    """
+    Whole run (part=None): evaluate every dataset and write the outputs.
+    Split run: evaluate only this part's datasets and write
+    <evaluation_dir>/parts/part_<i>-of-<N>.{parquet,json}; `merge` combines the parts.
+    """
+    tasks, skipped = build_tasks(cfg)
+    t0 = time.time()
+    if part is None:
+        rows, skip, n_eval = _evaluate(cfg, tasks, n_jobs)
+        scores = pd.DataFrame(rows)
+        print(f"[2b] {len(scores):,} fold scores ({n_eval:,} distinct evaluations) in "
+              f"{time.time() - t0:.0f}s; {len(skipped) + len(skip)} cells skipped.")
+        _finalize(cfg, scores, skipped + skip, dict(seconds=round(time.time() - t0)))
+        return
+
+    mine = part_of(tasks, part, total_parts)
+    rows, skip, n_eval = _evaluate(cfg, mine, n_jobs)
+    pdir = evaluation_dir(cfg) / "parts"
+    pdir.mkdir(parents=True, exist_ok=True)
+    stem = pdir / f"part_{part:03d}-of-{total_parts:03d}"
+    pd.DataFrame(rows).to_parquet(stem.with_suffix(".parquet"), index=False)
+    stem.with_suffix(".json").write_text(json.dumps(dict(
+        part=part, total_parts=total_parts, finished=datetime.now().isoformat(timespec="seconds"),
+        seconds=round(time.time() - t0), n_fold_scores=len(rows), n_evaluations=n_eval,
+        datasets=[[t["target"], t["cancer"]] for t in mine], skipped=skip,
+        config=display_path(cfg["config_path"]), **_versions(),
+    ), indent=2))
+    print(f"[2b] part {part}/{total_parts}: {len(rows):,} fold scores ({n_eval:,} distinct "
+          f"evaluations) in {time.time() - t0:.0f}s -> {display_path(stem)}.parquet")
+
+
+def merge(cfg: dict) -> None:
+    """Combine the parts of a split run; fails if a part is missing or incomplete."""
+    pdir = evaluation_dir(cfg) / "parts"
+    infos = [json.loads(p.read_text()) for p in sorted(pdir.glob("part_*-of-*.json"))]
+    if not infos:
+        raise FileNotFoundError(f"no parts in {display_path(pdir)}")
+    totals = {i["total_parts"] for i in infos}
+    if len(totals) != 1:
+        raise ValueError(f"parts of different splits in {display_path(pdir)}: total_parts {sorted(totals)}")
+    total = totals.pop()
+    missing = sorted(set(range(total)) - {i["part"] for i in infos})
+    if missing:
+        raise FileNotFoundError(f"missing parts {missing} of {total} in {display_path(pdir)}")
+    tasks, skipped = build_tasks(cfg)
+    expected = {(t["target"], t["cancer"]) for t in tasks}
+    covered = [tuple(d) for i in infos for d in i["datasets"]]
+    if sorted(covered) != sorted(expected):
+        raise ValueError("parts do not cover the configured datasets exactly once "
+                         f"(missing {sorted(expected - set(covered))[:5]}, "
+                         f"extra/duplicate {len(covered) - len(set(covered) & expected)})")
+    scores = pd.concat([pd.read_parquet(pdir / f"part_{i['part']:03d}-of-{total:03d}.parquet")
+                        for i in sorted(infos, key=lambda i: i["part"])], ignore_index=True)
+    skipped += [s for i in infos for s in i["skipped"]]
+    print(f"[2b] merged {total} parts: {len(scores):,} fold scores, {len(skipped)} cells skipped.")
+    _finalize(cfg, scores, skipped, dict(
+        parts=total, seconds_per_part=[i["seconds"] for i in sorted(infos, key=lambda i: i["part"])],
+        n_evaluations=sum(i["n_evaluations"] for i in infos),
+        part_versions=sorted({json.dumps({k: i.get(k) for k in ("python", "torch", "tabpfn")})
+                              for i in infos})))
 
 
 def main() -> None:
     p = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     p.add_argument("--config", default=None, help="Path to experiment YAML")
-    p.add_argument("--n-jobs", type=int, default=None, help="Override evaluation.n_jobs")
+    p.add_argument("--n-jobs", type=int, default=None,
+                   help="Override evaluation.n_jobs (TabPFN: evaluation.tabpfn_workers)")
+    p.add_argument("--part", type=int, default=None, help="Evaluate only this part (0-based) of a split run")
+    p.add_argument("--total-parts", type=int, default=None, help="Number of parts of a split run")
+    p.add_argument("--merge", action="store_true", help="Combine the parts of a split run")
     args = p.parse_args()
-    run(load_config(args.config), args.n_jobs)
+    cfg = load_config(args.config)
+    if args.merge:
+        merge(cfg)
+    elif (args.part is None) != (args.total_parts is None):
+        p.error("--part and --total-parts go together")
+    else:
+        run(cfg, args.n_jobs, args.part, args.total_parts)
 
 
 if __name__ == "__main__":

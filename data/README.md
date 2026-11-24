@@ -34,7 +34,7 @@ every LLM response produced for it.
 |---|---|
 | `hgnc_complete_set.txt` | download https://storage.googleapis.com/public-download-files/hgnc/tsv/tsv/hgnc_complete_set.txt |
 | `pubmed_counts.csv` | `python -m llm_featsel.build_pubmed_counts` (counts drift as PubMed grows) |
-| `forward_selection.json` | `pip install -e .[fs]` then `python -m llm_featsel.build_forward_selection` (hours) |
+| `forward_selection.json` | `pip install -e .[fs]` then `python -m llm_featsel.build_forward_selection` (days on one machine; split into Slurm jobs with `--part`/`--merge`, see [hpc/README.md](../hpc/README.md)); `forward_selection_meta.json` holds the CV AUC per step |
 
 `expert_gene_selections.json` was curated by hand and cannot be regenerated.
 Four expert strings that are not HGNC symbols were replaced by a representative

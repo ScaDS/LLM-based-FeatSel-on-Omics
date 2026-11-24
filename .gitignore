@@ -13,6 +13,8 @@ __pycache__/
 *.py[cod]
 *.egg-info/
 .venv/
+.tabpfn_cache/
+.hf_cache/
 .ipynb_checkpoints/
 .idea/
 .vscode/

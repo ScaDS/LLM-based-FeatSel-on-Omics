@@ -1,0 +1,15 @@
+# Phase 2b with TabPFN on a GPU cluster (see hpc/README.md).
+# Inherits config/experiment.yaml and overrides only the settings below.
+#   python -m llm_featsel.phase2b_ml_evaluation --config config/hpc_tabpfn.yaml --part 0 --total-parts 17
+# Outputs go to results/evaluation/TabPFN/. To draw the figures from them:
+#   make figures CONFIG=config/hpc_tabpfn.yaml
+extends: experiment.yaml
+
+paths:
+  figures_dir: results/figures_TabPFN   # keep the LogisticRegression figures untouched
+
+evaluation:
+  classifier: TabPFN
+  tabpfn_device: cuda
+  tabpfn_workers: 6          # processes sharing one GPU (1 -> 1.3, 3 -> 2.3, 6 -> 3.4 fits/s on an RTX 5060 Ti)
+  baselines: [expert]        # no forward selection: its lists were selected with logistic regression

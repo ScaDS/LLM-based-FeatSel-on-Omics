@@ -167,10 +167,17 @@ Knowledge-context packs (`data/knowledge_packs/<TARGET>/<Cancer_Type>.md`, enabl
 with `inference.use_knowledge_packs`) are inserted at a `{knowledge_context}`
 placeholder in the template. This hook is prepared but was not used for the paper.
 
-To use TabPFN as the classifier, run `pip install -e .[tabpfn]` and set
-`evaluation.classifier: TabPFN`. A GPU is recommended. The results go to
-`results/evaluation/TabPFN/`; set the same classifier in the config before running
-the notebooks.
+To use TabPFN as the classifier, run `pip install -e .[tabpfn]` and use
+`config/hpc_tabpfn.yaml` (it extends `experiment.yaml`: TabPFN, several worker
+processes sharing one GPU, no forward-selection baseline). A GPU is required in
+practice (~0.8 s per fit, about 70x logistic regression). The results go to
+`results/evaluation/TabPFN/`, the figures to `results/figures_TabPFN/`
+(`make figures CONFIG=config/hpc_tabpfn.yaml`). On this RTX 50-series / WSL machine
+only torch <= 2.10 (`torch==2.10.0+cu128`) works with the installed driver.
+
+**HPC.** Phase 2b (`--part I --total-parts N`, then `--merge`) and the forward-selection
+builder (same options) can be split into independent Slurm jobs; job scripts and the
+workflow for the ZIH clusters (Barnard, Capella, Alpha) are in [hpc/README.md](hpc/README.md).
 
 ## Notes for reviewers
 
@@ -213,6 +220,7 @@ src/llm_featsel/
   build_forward_selection.py  build_pubmed_counts.py   (regenerate reference inputs)
   plotting/                   figure functions used by the notebooks
 notebooks/                    01–04, one per main-text figure (+ its supplement), committed with outputs
+hpc/                          Slurm job scripts for the ZIH clusters (forward selection, TabPFN)
 data/  results/               not versioned, see their README files
 ```
 
