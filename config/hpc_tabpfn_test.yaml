@@ -1,0 +1,6 @@
+# Test runs of the TabPFN Slurm jobs (hpc/test_tabpfn.sh): as hpc_tabpfn.yaml, but the
+# outputs go to results/evaluation_test/TabPFN/ so they never mix with the full run.
+extends: hpc_tabpfn.yaml
+
+paths:
+  evaluation_dir: results/evaluation_test

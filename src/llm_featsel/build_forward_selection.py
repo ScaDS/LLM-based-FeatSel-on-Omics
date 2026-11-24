@@ -170,13 +170,14 @@ def main() -> None:
                    help="Parallel processes (default: $SLURM_CPUS_PER_TASK, else all cores)")
     p.add_argument("--part", type=int, default=None, help="Run only this part (0-based)")
     p.add_argument("--total-parts", type=int, default=None)
-    p.add_argument("--parts-dir", default="data/baselines/forward_selection_parts")
+    p.add_argument("--parts-dir", default="data/baselines/forward_selection_parts",
+                   help="relative to $LLMFS_DATA_ROOT (else the repository root)")
     p.add_argument("--merge", action="store_true", help="Combine the part files")
     p.add_argument("--force", action="store_true", help="--merge: replace an existing output file")
     a = p.parse_args()
     cfg = load_config(a.config)
     out = Path(cfg["paths"]["forward_selection"])
-    parts_dir = cfg["root"] / a.parts_dir
+    parts_dir = cfg["data_root"] / a.parts_dir
     n_jobs = a.n_jobs if a.n_jobs is not None else _default_jobs()
 
     if a.merge:

@@ -178,6 +178,8 @@ only torch <= 2.10 (`torch==2.10.0+cu128`) works with the installed driver.
 **HPC.** Phase 2b (`--part I --total-parts N`, then `--merge`) and the forward-selection
 builder (same options) can be split into independent Slurm jobs; job scripts and the
 workflow for the ZIH clusters (Barnard, Capella, Alpha) are in [hpc/README.md](hpc/README.md).
+Setting `LLMFS_DATA_ROOT` moves `data/` and `results/` (every config path) to another
+folder, e.g. an HPC workspace, while code and config stay in the repository.
 
 ## Notes for reviewers
 

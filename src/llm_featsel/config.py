@@ -25,14 +25,23 @@ def repo_root() -> Path:
     raise FileNotFoundError("Repository root not found; set LLMFS_ROOT.")
 
 
+def data_root() -> Path:
+    """Where data/ and results/ live: $LLMFS_DATA_ROOT if set (e.g. an HPC workspace,
+    while code, config and .venv stay in the repository), else the repository root."""
+    env = os.environ.get("LLMFS_DATA_ROOT")
+    return Path(env).expanduser().resolve() if env else repo_root()
+
+
 def display_path(path) -> str:
-    """Path relative to the repository root when inside it (keeps machine-specific
-    paths out of written outputs), else unchanged."""
+    """Path relative to the repository root or the data root when inside one (keeps
+    machine-specific paths out of written outputs), else unchanged."""
     p = Path(path)
-    try:
-        return p.resolve().relative_to(repo_root()).as_posix()
-    except (ValueError, FileNotFoundError):
-        return str(p)
+    for base in (repo_root, data_root):
+        try:
+            return p.resolve().relative_to(base()).as_posix()
+        except (ValueError, FileNotFoundError):
+            pass
+    return str(p)
 
 
 def _resolve(root: Path, value: Optional[str]) -> Optional[Path]:
@@ -75,18 +84,21 @@ def load_config(path: Optional[str] = None) -> dict:
     on this, so `make figures CONFIG=...` reaches them through the environment).
 
     Returns the parsed YAML with cfg["paths"][*], cfg["targets"][t]["dataset_dir"]
-    and cfg["targets"][t]["prompt"] turned into absolute Path objects, plus
-    cfg["root"] (the repository root) and cfg["config_path"].
+    (resolved against data_root()) and cfg["targets"][t]["prompt"] (against the
+    repository root) turned into absolute Path objects, plus cfg["root"] (the
+    repository root), cfg["data_root"] and cfg["config_path"].
     """
     root = repo_root()
     cfg_path = _resolve(root, path or os.environ.get("LLMFS_CONFIG") or DEFAULT_CONFIG)
     cfg = _read_yaml(cfg_path)
 
+    droot = data_root()
     cfg["root"] = root
+    cfg["data_root"] = droot
     cfg["config_path"] = cfg_path
-    cfg["paths"] = {k: _resolve(root, v) for k, v in cfg.get("paths", {}).items()}
+    cfg["paths"] = {k: _resolve(droot, v) for k, v in cfg.get("paths", {}).items()}
     for target, t_cfg in cfg["targets"].items():
-        t_cfg["dataset_dir"] = _resolve(root, t_cfg["dataset_dir"])
+        t_cfg["dataset_dir"] = _resolve(droot, t_cfg["dataset_dir"])
         t_cfg["prompt"] = _resolve(root, t_cfg["prompt"])
 
     _validate(cfg)

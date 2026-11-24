@@ -100,7 +100,8 @@ def main(argv=None) -> int:
     ap.add_argument("folders", nargs="*", help="entries of `downloads` in the config (default: all)")
     ap.add_argument("--config", default=None)
     ap.add_argument("--force", action="store_true", help="overwrite local files that differ")
-    ap.add_argument("--root", default=None, help="unpack here instead of the repository root")
+    ap.add_argument("--root", default=None,
+                    help="unpack here (default: $LLMFS_DATA_ROOT, else the repository root)")
     args = ap.parse_args(argv)
 
     cfg = load_config(args.config)
@@ -109,7 +110,7 @@ def main(argv=None) -> int:
     unknown = [f for f in folders if f not in sources]
     if unknown:
         ap.error(f"not in the config's downloads section: {unknown} (known: {list(sources)})")
-    root = Path(args.root) if args.root else cfg["root"]
+    root = Path(args.root) if args.root else cfg["data_root"]   # $LLMFS_DATA_ROOT or the repo
 
     for name in folders:
         print(f"[{name}] {sources[name]}")

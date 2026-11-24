@@ -3,87 +3,101 @@
 Two independent runs, split into single-node Slurm jobs. The clusters compute only the
 expensive parts; merging, statistics and figures run on the local machine.
 
-| Run | Cluster | Jobs | Output per job | Estimate |
+| Run | Cluster | Jobs | Output per job (in the workspace) | Estimate |
 |---|---|---|---|---|
 | Forward selection, k = 1..20, fresh for all 102 datasets | Barnard (CPU) | 34 x 26 cores | `data/baselines/forward_selection_parts/part_<i>-of-<N>.json` | 15-30 min per dataset, ~1-1.5 h per job |
 | Phase 2b with TabPFN (LLM, RAG, random, expert; no forward selection) | Capella (H100) or Alpha (A100) | 17 x 1 GPU | `results/evaluation/TabPFN/parts/part_<i>-of-<N>.{parquet,json}` | ~140k fits, ~8.3k per job, ~1 h per job |
 
 Estimates come from local measurements (12-core desktop; RTX 5060 Ti with 6 TabPFN
-workers at 3.4 fits/s). Run the smoke tests below first to get the cluster numbers.
-Both runs split the datasets round-robin (sorted by target, cancer type), so the
-parts are of similar size. A job writes its part file only for the datasets it was
-assigned; resubmitting a forward-selection part skips the datasets already finished.
+workers at 3.4 fits/s); the test scripts give the cluster numbers. Both runs split
+the datasets round-robin (sorted by target, cancer type), so parts are of similar size.
 
-## 1. One-time setup (per cluster, on a login node)
+**Layout.** The home directory is shared by Barnard, Capella and Alpha: the repository,
+`.venv`, `.env` and the TabPFN weights live there, set up once. Data and results live
+in a workspace named in `.env` (`LLMFS_DATA_ROOT`); the code resolves every data and
+results path against it. Use a workspace on `horse`, which Barnard and Capella both
+mount (the I/O of these jobs is small: each job reads a few datasets once and writes
+one small file per part).
+
+## 1. One-time setup (Capella login node)
 
 ```bash
-# Workspace (see `ws_allocate --help`; Barnard: horse, Capella: cat, Alpha: horse)
-ws_allocate -F horse llmfs 30
-cd /data/horse/ws/$USER-llmfs
-git clone https://github.com/ScaDS/LLM-based-FeatSel-on-Omics.git
+ws_allocate -F horse llmfs 30            # see `ws_allocate --help`
+cd ~ && git clone https://github.com/ScaDS/LLM-based-FeatSel-on-Omics.git
 cd LLM-based-FeatSel-on-Omics
-git checkout hpc-runs                 # until the branch is merged into main
-bash hpc/setup_env.sh cpu             # Barnard
-bash hpc/setup_env.sh gpu             # Capella / Alpha (needs .env, see below)
+git checkout hpc-runs                    # until the branch is merged into main
+cat >> .env <<'EOF'
+LLMFS_DATA_ROOT=/data/horse/ws/<user>-llmfs
+TABPFN_TOKEN=<key from https://ux.priorlabs.ai/account, license accepted>
+EOF
+bash hpc/setup_env.sh
 ```
 
-`setup_env.sh gpu` installs the versions of the local reference run (torch
-2.10.0+cu128, TabPFN 10.2.0) and downloads the TabPFN weights into `.tabpfn_cache/`
-(compute nodes may have no internet). It needs `TABPFN_TOKEN` in `.env`
-(license accepted at https://ux.priorlabs.ai); copy `.env` with `scp`, never commit it.
+`setup_env.sh` creates `.venv` with uv (Python 3.13, mlxtend, TabPFN 10.2.0, torch
+2.10.0+cu128 as in the local reference run) and downloads the TabPFN weights into
+`.tabpfn_cache/`, since compute nodes may have no internet. uv's package cache goes to
+the workspace to spare the home quota.
 
-## 2. Input data (from the local machine, through the dataport nodes)
-
-Copy from the local repository, not from the download archive: the local
-`data/baselines/expert_gene_selections.json` contains the revised expert symbols.
+## 2. Input data (Nextcloud download into the workspace)
 
 ```bash
-WS=<user>@dataport1.hpc.tu-dresden.de:/data/horse/ws/<user>-llmfs/LLM-based-FeatSel-on-Omics
-# Barnard (forward selection): only the TCGA datasets
-rsync -av --relative data/./tcga "$WS/data/"
-# Capella / Alpha (TabPFN): datasets, HGNC reference, expert lists, LLM and RAG answers
-rsync -av --relative data/./tcga data/./reference data/./baselines "$WS/data/"
-rsync -av --relative results/./responses results/./responses_rag/task/both "$WS/results/"
+source .venv/bin/activate && set -a && source .env && set +a
+python -m llm_featsel.download            # data/ + results/ -> $LLMFS_DATA_ROOT
 ```
 
-(For Capella use its workspace path on `cat`.) Do not transfer to `horse` / `walrus`
-from login nodes.
+The Nextcloud archive contains the revised expert lists (checked: identical to the
+local file). Forward selection needs `data/tcga`; TabPFN needs `data/` (datasets, HGNC,
+expert lists) and `results/responses*` (LLM and RAG answers). Login nodes stop
+processes after 600 s; if the download (~5.5 GB) is killed, run the same command in a
+short Slurm job (if compute nodes have internet) or through the Datamover.
 
-## 3. Submit
+## 3. Test, then submit
 
-Set `ACCOUNT` (and `cluster` for TabPFN) at the top of each script, then from the
-repository root on the login node:
+From the repository root (`~/LLM-based-FeatSel-on-Omics`):
 
 ```bash
-bash hpc/submit_forward_selection.sh    # Barnard
-bash hpc/submit_tabpfn.sh               # Capella or Alpha
+# Barnard login node
+bash hpc/test_forward_selection.sh       # 2 jobs, 3 genes: a small (83) and the largest (1,081 samples) dataset
+bash hpc/submit_forward_selection.sh     # 34 jobs
+
+# Capella (or Alpha: set cluster="alpha" in both scripts)
+bash hpc/test_tabpfn.sh                  # 1 small dataset (~15 min) + 1 real part of 6 datasets (timing)
+bash hpc/submit_tabpfn.sh                # 17 jobs
 ```
 
-Smoke tests: set `total_parts=102` and `select_parts_list=(0)` in the script (one
-dataset per job) and use the commented-out loop. Slurm logs go to
-`results/logs/slurm/`. Rerun failed or timed-out parts with `select_parts_list`.
+Test outputs go to `data/baselines/forward_selection_parts_test/` and
+`results/evaluation_test/` (`config/hpc_tabpfn_test.yaml`), so they never mix with
+the full runs. From the tests, set `run_time` in the submit scripts: forward selection
+= seconds per dataset x 20/3 x 3 datasets; TabPFN = run time of part 0 of 17. Slurm logs
+go to `$LLMFS_DATA_ROOT/results/logs/slurm/`. Rerun failed or timed-out parts with
+`select_parts_list`; a resubmitted forward-selection part skips finished datasets.
 
 Capella allows up to 14 CPUs per GPU, Alpha 6. TabPFN's per-fit cost is mostly CPU
-overhead, so several worker processes share one GPU (`workers`); keep the datasets per
-part (102 / `total_parts`) at least as large as `workers`.
+overhead, so several processes share one GPU (`workers`); keep the datasets per part
+(102 / `total_parts`) at least as large as `workers`.
 
 ## 4. Back on the local machine: merge, evaluate, plot
 
+Copy the part folders from the workspace into the local repository (same paths), e.g.
+through the dataport nodes:
+
 ```bash
-# copy the part files back (through the dataport nodes)
+WS=<user>@dataport1.hpc.tu-dresden.de:/data/horse/ws/<user>-llmfs
 rsync -av "$WS/data/baselines/forward_selection_parts/" data/baselines/forward_selection_parts/
 rsync -av "$WS/results/evaluation/TabPFN/parts/" results/evaluation/TabPFN/parts/
+```
 
-# forward selection: writes data/baselines/forward_selection.json (+ _meta.json with the
-# CV AUC per step); keep a copy of the old 10-gene file if you want to compare
+```bash
+# forward selection -> data/baselines/forward_selection.json (+ _meta.json: CV AUC per step)
 cp data/baselines/forward_selection.json data/baselines/forward_selection_k10_2026-11.json
 python -m llm_featsel.build_forward_selection --merge --force
-make evaluation figures                  # LogisticRegression, forward selection now k = 1..20
+make evaluation figures                  # LogisticRegression; forward selection now k = 1..20
 
-# TabPFN: statistics from all parts -> results/evaluation/TabPFN/, figures -> results/figures_TabPFN/
+# TabPFN -> results/evaluation/TabPFN/ (statistics), figures -> results/figures_TabPFN/
 python -m llm_featsel.phase2b_ml_evaluation --config config/hpc_tabpfn.yaml --merge
 make figures CONFIG=config/hpc_tabpfn.yaml
 ```
 
 Both merges stop with an error if a part is missing or the parts do not cover all
-configured datasets.
+configured datasets. Locally, `LLMFS_DATA_ROOT` is not set, so everything stays in the
+repository.
