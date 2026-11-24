@@ -54,7 +54,12 @@ Delete it before merging `hpc-runs` into `main`.
      (figure-level text/legends were cropped).
 3. **RAG gap fill (issue #2, collaborator).** 326 missing RAG answers filled; every
    RAG cell has 3 answers (6,120 RAG, 19,890 responses). RAG family: 1,975 tests
-   (393 better, 158 worse). README updated.
+   (393 better, 163 worse). README updated.
+   Correction (laptop, 2026-11-24): the desktop run used all 2,321 Qwen RAG answers from
+   Nextcloud (first 3 per cell by timestamp) instead of the seed-42 downsampled set
+   (`results/logs/rag_response_cleanup_2026-11-23.*`); 158 -> 163 worse after rerunning
+   with the documented set. Apply the cleanup script (`--apply`) on the desktop and
+   remove the 791 files from the Nextcloud archive.
 4. **Forward selection k = 1..20 (task 3)**, fresh on Barnard (34 jobs x 26 cores,
    median 15 min per dataset, max 61 min per job). Findings:
    - PFS (30/31) and TMB (32/32) reproduce the old lists' first gene -> procedure is stable.
