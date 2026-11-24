@@ -11,7 +11,7 @@ cluster="capella"         # capella (H100, up to 14 CPUs / GPU) | alpha (A100, u
 total_parts=17            # 17 jobs x 6 datasets; keep datasets per part >= workers
 workers=6
 if [ "$cluster" == "capella" ]; then cpus=12; mem="120G"; else cpus=6; mem="100G"; fi
-run_time="06:00:00"       # adjust after the timing test (run time of part 0 of 17, + margin)
+run_time="02:00:00"       # Capella test: 1 small dataset in 198 s (3.6x local); ~15 min expected per part, ample margin
 
 # Fallback: rerun only specific parts; uncomment both lines and comment out the full loop.
 # select_parts_list=(0)
