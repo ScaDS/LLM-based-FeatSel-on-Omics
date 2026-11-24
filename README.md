@@ -13,7 +13,7 @@ retrieved from cancer research publications on the task.
 * 4 of them also with RAG (Gemma 4 26B-A4B, Qwen 3.8 27B, GLM 5.3 Flash, DeepSeek V4.1 Flash)
 * 32 TCGA cancer types × 4 clinical targets (PFS status, TMB, pathological N- and M-stage)
 * k ∈ {1, 3, 5, 10, 20} genes, 3 independent queries per cell: 13,770 parametric and
-  5,794 RAG responses (19,564 in total)
+  6,120 RAG responses (19,890 in total)
 
 This repository contains the code that produces every result and figure of the
 paper from the archived LLM responses. Data and results are not in git; `make download`
@@ -186,9 +186,10 @@ the notebooks.
   (both analysis sections of the config) keeps models added later at 3 answers as well,
   chosen by timestamp, not by the repeat index in the filename, because re-runs reused
   indices (14 files share an index with another answer of the same cell).
-* **RAG coverage gaps.** GLM 5.3 Flash (128 cells) and DeepSeek V4.1 Flash (148 cells,
-  3 of them without any answer) have only 1–2 RAG answers in some cells; Gemma 4
-  26B-A4B in 3 cells. These cells are evaluated with the answers they have.
+* **RAG gap fill.** Failed RAG requests left 326 answers missing (GLM 5.3 Flash 143,
+  DeepSeek V4.1 Flash 180, Gemma 4 26B-A4B 3). They were requested again with
+  `phase1_inference_rag --only-missing` and the same settings and persisted indexes,
+  so every RAG cell now has exactly 3 answers (issue #2).
 * **MiniMax M3** was queried (its responses are in `results/responses/`) but is left
   out of the analysis (`exclude_from_analysis` in the config) because it has no RAG run.
 * **Coverage gaps.** Seminoma × PATH_M_STAGE has no dataset (only Gemini 3.1 Pro has
