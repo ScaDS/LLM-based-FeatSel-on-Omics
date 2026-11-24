@@ -9,7 +9,7 @@
 source hpc/_env.sh
 total_parts=34            # 34 jobs x 3 datasets
 cpus=26                   # 4 jobs per 104-core Barnard node
-run_time="08:00:00"       # adjust after the test (per-dataset time x 20/3 x 3 datasets, + margin)
+run_time="03:00:00"       # Barnard test: 102-133 s for 3 genes -> 11-15 min per dataset at k = 20; x2 for later (larger) steps, 3 datasets, x2 margin
 n_features=20
 
 # Fallback: rerun only specific parts (e.g. after a time-out); uncomment both lines

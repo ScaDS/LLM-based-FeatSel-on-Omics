@@ -5,7 +5,7 @@ expensive parts; merging, statistics and figures run on the local machine.
 
 | Run | Cluster | Jobs | Output per job (in the workspace) | Estimate |
 |---|---|---|---|---|
-| Forward selection, k = 1..20, fresh for all 102 datasets | Barnard (CPU) | 34 x 26 cores | `data/baselines/forward_selection_parts/part_<i>-of-<N>.json` | 15-30 min per dataset, ~1-1.5 h per job |
+| Forward selection, k = 1..20, fresh for all 102 datasets | Barnard (CPU) | 34 x 26 cores | `data/baselines/forward_selection_parts/part_<i>-of-<N>.json` | 11-15 min per dataset (Barnard test), ~1-1.5 h per job |
 | Phase 2b with TabPFN (LLM, RAG, random, expert; no forward selection) | Capella (H100) or Alpha (A100) | 17 x 1 GPU | `results/evaluation/TabPFN/parts/part_<i>-of-<N>.{parquet,json}` | ~140k fits, ~8.3k per job, ~1 h per job |
 
 Estimates come from local measurements (12-core desktop; RTX 5060 Ti with 6 TabPFN
