@@ -25,8 +25,11 @@ papers change.
 
 This phase costs API money once requests are sent. --dry-run builds (or loads)
 the index, retrieves passages, and lists the requests without calling a model.
---task limits the matrix to one of the context-document tasks (index, folder
-name, or slug).
+--only-missing reads saved responses before any document is chunked or embedded,
+and skips the index for tasks that already have nr_of_llm_repeats responses.
+With doc_scope=all the shared index is built only when a selected task still
+needs a response. --task limits the matrix to one of the context-document
+tasks (index, folder name, or slug).
 
 Usage:
     python -m llm_featsel.phase1_inference_rag --task 13 --dry-run
@@ -467,6 +470,52 @@ def _select_tasks(tasks: List[Task], spec: Optional[str]) -> List[Task]:
     return [match_task(tasks, spec)]
 
 
+def _response_cell(model_name: str, target: str, cancer_type: str, k: int) -> tuple:
+    return (canonical_token(model_token(model_name)), target,
+            cancer_type.replace("-", " ").lower(), k)
+
+
+def _saved_cells(out_dir: Path, prompt_id: str):
+    """Counts and used repeat indices per (model, target, cancer, k)."""
+    used: Dict[tuple, set] = {}
+    n_have: Dict[tuple, int] = {}
+    if not out_dir.is_dir():
+        return used, n_have
+    for f in out_dir.glob("*.json"):
+        try:
+            i = parse_response_filename(f.name, prompt_id)
+        except ValueError:
+            continue
+        if i["prompt_id"] != prompt_id:
+            continue
+        cell = (i["model"], i["target"], i["cancer_type"].replace("-", " ").lower(), i["k"])
+        n_have[cell] = n_have.get(cell, 0) + 1
+        used.setdefault(cell, set()).add(i["repeat"])
+    return used, n_have
+
+
+def _repeats_to_request(n_repeats: int, cell: tuple, used: Dict[tuple, set],
+                        n_have: Dict[tuple, int]) -> List[int]:
+    """Repeat indices still needed. Gaps are counted per cell, not per index:
+    re-runs in the archived corpus reused indices, so a cell can be complete
+    with an index missing."""
+    deficit = n_repeats - n_have.get(cell, 0)
+    free = [r for r in range(10) if r not in used.get(cell, set())]
+    return free[:max(0, deficit)]
+
+
+def _task_needs_responses(cfg: dict, task: Task, used: Dict[tuple, set],
+                          n_have: Dict[tuple, int]) -> bool:
+    n_repeats = cfg["inference"]["nr_of_llm_repeats"]
+    for g in cfg["gene_config"]:
+        k = g["n_genes"]
+        for m in cfg["models"]:
+            cell = _response_cell(m["name"], task.target, task.cancer_type, k)
+            if _repeats_to_request(n_repeats, cell, used, n_have):
+                return True
+    return False
+
+
 def plan(cfg: dict, settings: dict, only_missing: bool, task_spec: Optional[str],
          rebuild_index: bool) -> List[dict]:
     tasks = load_tasks(cfg, settings["context_documents"])
@@ -477,16 +526,14 @@ def plan(cfg: dict, settings: dict, only_missing: bool, task_spec: Optional[str]
 
     used: Dict[tuple, set] = {}
     n_have: Dict[tuple, int] = {}
-    if only_missing and out_dir.is_dir():
-        for f in out_dir.glob("*.json"):
-            try:
-                i = parse_response_filename(f.name, prompt_id)
-            except ValueError:
-                continue
-            if i["prompt_id"] == prompt_id:
-                cell = (i["model"], i["target"], i["cancer_type"].replace("-", " ").lower(), i["k"])
-                n_have[cell] = n_have.get(cell, 0) + 1
-                used.setdefault(cell, set()).add(i["repeat"])
+    if only_missing:
+        used, n_have = _saved_cells(out_dir, prompt_id)
+        pending = [t for t in selected if _task_needs_responses(cfg, t, used, n_have)]
+        print(f"[rag] {len(pending)}/{len(selected)} task(s) still need responses")
+        if not pending:
+            print("[rag] no missing cells; skipping document embedding")
+            return []
+        selected = pending
 
     # scope=all shares one index across tasks; scope=task has one index per folder.
     shared_index = None
@@ -538,11 +585,8 @@ def plan(cfg: dict, settings: dict, only_missing: bool, task_spec: Optional[str]
             k, buf = g["n_genes"], g["gene_buffer"]
             prompt = build_prompt(template, task.cancer_type, k + buf, context)
             for m in cfg["models"]:
-                cell = (canonical_token(model_token(m["name"])), task.target,
-                        task.cancer_type.replace("-", " ").lower(), k)
-                deficit = inf["nr_of_llm_repeats"] - n_have.get(cell, 0)
-                free = [r for r in range(10) if r not in used.get(cell, set())]
-                for rep in free[:max(0, deficit)]:
+                cell = _response_cell(m["name"], task.target, task.cancer_type, k)
+                for rep in _repeats_to_request(inf["nr_of_llm_repeats"], cell, used, n_have):
                     jobs.append(dict(
                         model=m["name"], provider=m["provider"], target=task.target,
                         cancer_type=task.cancer_type, k=k, gene_buffer=buf, repeat=rep,
@@ -649,7 +693,9 @@ def main() -> None:
                    help="Query only this configured model name. Repeat to include several. "
                         "Default: inference_rag.models (else every model in the config).")
     p.add_argument("--only-missing", action="store_true",
-                   help="Skip cells that already have nr_of_llm_repeats saved responses")
+                   help="Skip cells that already have nr_of_llm_repeats saved responses. "
+                        "Checks those files before embedding, and indexes only tasks "
+                        "that still need requests.")
     p.add_argument("--dry-run", action="store_true",
                    help="Retrieve and list requests, send nothing")
     a = p.parse_args()
