@@ -121,6 +121,14 @@ def _validate(cfg: dict) -> None:
     bad = set(ev.get("baselines", [])) - {"forward_selection", "expert"}
     if bad:
         raise ValueError(f"evaluation.baselines may contain forward_selection and expert, got {sorted(bad)}")
+    src = ev.get("forward_selection_from")
+    if src is not None:
+        if src not in ("LogisticRegression", "TabPFN") or src == clf:
+            raise ValueError("evaluation.forward_selection_from must name another classifier "
+                             f"(LogisticRegression | TabPFN), got {src!r}")
+        if "forward_selection" in ev.get("baselines", []):
+            raise ValueError("evaluation.forward_selection_from is only for runs without the "
+                             "forward_selection baseline")
     if int(ev.get("tabpfn_workers", 1)) < 1:
         raise ValueError("evaluation.tabpfn_workers must be >= 1")
 

@@ -13,3 +13,6 @@ evaluation:
   tabpfn_device: cuda
   tabpfn_workers: 6          # processes sharing one GPU (1 -> 1.3, 3 -> 2.3, 6 -> 3.4 fits/s on an RTX 5060 Ti)
   baselines: [expert]        # no forward selection: its lists were selected with logistic regression
+  # Figures only: show the forward-selection rows of the logistic-regression run
+  # (results/evaluation/LogisticRegression/summary.csv) for comparison, labelled with "*".
+  forward_selection_from: LogisticRegression

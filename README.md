@@ -172,7 +172,10 @@ To use TabPFN as the classifier, run `pip install -e .[tabpfn]` and use
 processes sharing one GPU, no forward-selection baseline). A GPU is required in
 practice (~0.8 s per fit, about 70x logistic regression). The results go to
 `results/evaluation/TabPFN/`, the figures to `results/figures_TabPFN/`
-(`make figures CONFIG=config/hpc_tabpfn.yaml`). On this RTX 50-series / WSL machine
+(`make figures CONFIG=config/hpc_tabpfn.yaml`; with a non-default config the executed
+notebooks go to `notebooks/<config name>/`, the committed ones stay untouched). For
+comparison, those figures show the forward-selection rows of the logistic-regression
+run (`evaluation.forward_selection_from`), marked with † and a footnote. On this RTX 50-series / WSL machine
 only torch <= 2.10 (`torch==2.10.0+cu128`) works with the installed driver.
 
 **HPC.** Phase 2b (`--part I --total-parts N`, then `--merge`) and the forward-selection

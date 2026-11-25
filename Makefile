@@ -4,6 +4,9 @@
 PY      ?= python
 CONFIG  ?= config/experiment.yaml
 NOTEBOOKS := $(wildcard notebooks/*.ipynb)
+# The committed notebook outputs belong to the default config. Any other config writes
+# its executed copies to notebooks/<config name>/ (e.g. notebooks/hpc_tabpfn/).
+NB_OUT  ?= $(if $(filter config/experiment.yaml,$(CONFIG)),,notebooks/$(basename $(notdir $(CONFIG))))
 
 .PHONY: help install download download-data download-results check-data inference inference-dry response-analysis evaluation figures reproduce
 
@@ -15,7 +18,7 @@ help:
 	@echo "make inference          phase 1: query LLMs (costs API money; fills gaps only)"
 	@echo "make response-analysis  phase 2a: parsing, error analysis, similarity (~30 s)"
 	@echo "make evaluation         phase 2b: ML evaluation (~10 min on 8 cores, LogisticRegression)"
-	@echo "make figures            execute all notebooks in place (outputs kept) -> results/figures/"
+	@echo "make figures            execute all notebooks in place (outputs kept) -> results/figures/; other CONFIG -> notebooks/<config>/"
 	@echo "make reproduce          response-analysis + evaluation + figures"
 
 install:
@@ -54,7 +57,9 @@ evaluation:
 figures:
 	@for nb in $(NOTEBOOKS); do \
 	    echo "== $$nb"; \
-	    LLMFS_CONFIG=$(CONFIG) $(PY) -m jupyter nbconvert --to notebook --execute --inplace --ExecutePreprocessor.record_timing=False $$nb || exit 1; \
+	    LLMFS_CONFIG=$(CONFIG) $(PY) -m jupyter nbconvert --to notebook --execute \
+	        $(if $(NB_OUT),--output-dir $(NB_OUT),--inplace) \
+	        --ExecutePreprocessor.record_timing=False $$nb || exit 1; \
 	done
 
 reproduce: response-analysis evaluation figures

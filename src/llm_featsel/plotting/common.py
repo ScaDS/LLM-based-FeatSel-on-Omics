@@ -15,6 +15,20 @@ METHOD_ROWS = ("llm", "rag")          # method types whose rows are single model
 RAG_HATCH = "xxx"                     # RAG runs: same fill colour as the model, cross-hatched (bars)
 MARKER_HATCH, MARKER_HATCH_LW = "xxxxxx", 0.45   # finer cross-hatch for scatter markers
 
+# Baseline rows taken from another classifier's run (evaluation.forward_selection_from):
+# row -> classifier. Filled by load_summary; their labels get BORROWED_MARK and saved
+# figures that show such a label get a footnote.
+BORROWED: dict = {}
+BORROWED_MARK = "†"          # "*" is taken by the expert-row note of Fig 4a
+CLASSIFIER_NAMES = {"LogisticRegression": "logistic regression", "TabPFN": "TabPFN"}
+
+
+def borrowed_note() -> str:
+    """Footnote text for borrowed rows ("" if there are none)."""
+    return "; ".join(f"{BORROWED_MARK} Forward selection: genes selected and evaluated with "
+                     f"{CLASSIFIER_NAMES.get(c, c)} (z vs. that run's random sets)"
+                     for r, c in BORROWED.items() if r == FS_ROW)
+
 
 def is_rag_label(text: str) -> bool:
     return str(text).endswith("(RAG)")
@@ -30,7 +44,7 @@ def emphasize_rag(ticklabels) -> None:
 def method_label(method: str) -> str:
     """Display name of a summary 'method' (model token, or baseline name as is)."""
     from llm_featsel import models as M
-    return M.label(method) if M.info(method) else method
+    return M.label(method) if M.info(method) else method + (BORROWED_MARK if method in BORROWED else "")
 
 
 def save(fig: plt.Figure, out_dir: Path, name: str, formats=("png", "pdf"), dpi: int = 300) -> None:
@@ -39,6 +53,13 @@ def save(fig: plt.Figure, out_dir: Path, name: str, formats=("png", "pdf"), dpi:
     out_dir.mkdir(parents=True, exist_ok=True)
     # every legend, also those re-added with ax.add_artist, must lie inside the saved area
     # (bbox_extra_artists replaces matplotlib's default list, so keep figure-level texts too)
+    note = borrowed_note()
+    if note and any(BORROWED_MARK in t.get_text() for t in fig.findobj(plt.Text)) \
+            and not any(t.get_text() == note for t in fig.texts):
+        # below everything drawn so far (some figures already place notes under the axes)
+        bb = fig.get_tightbbox(fig.canvas.get_renderer())          # inches
+        fig.text(bb.x0 / fig.get_figwidth(), (bb.y0 - 0.08) / fig.get_figheight(), note,
+                 fontsize=7.5, fontstyle="italic", color="#333333", ha="left", va="top")
     legends = [a for ax in fig.axes for a in ax.get_children() if isinstance(a, Legend)]
     extra = fig.get_default_bbox_extra_artists() + legends
     for ext in formats:
@@ -58,8 +79,22 @@ def load_response_analysis(cfg: dict, name: str):
 
 
 def load_summary(cfg: dict) -> pd.DataFrame:
-    """Phase 2b summary (one row per method x target x cancer x k)."""
-    return pd.read_csv(evaluation_dir(cfg) / "summary.csv")
+    """
+    Phase 2b summary (one row per method x target x cancer x k). With
+    evaluation.forward_selection_from, the forward-selection rows of that classifier's
+    run are appended (statistics as computed there) and registered in BORROWED.
+    """
+    summary = pd.read_csv(evaluation_dir(cfg) / "summary.csv")
+    BORROWED.clear()
+    src = cfg["evaluation"].get("forward_selection_from")
+    if src:
+        other = pd.read_csv(cfg["paths"]["evaluation_dir"] / src / "summary.csv")
+        fs = other[other["method_type"] == FS_ROW]
+        if fs.empty:
+            raise ValueError(f"no forward_selection rows in the {src} summary")
+        summary = pd.concat([summary, fs], ignore_index=True)
+        BORROWED[FS_ROW] = src
+    return summary
 
 
 def z_cells(summary: pd.DataFrame, ks: Optional[list] = None,

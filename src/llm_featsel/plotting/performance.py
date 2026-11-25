@@ -28,7 +28,7 @@ from scipy.stats import spearmanr
 
 from llm_featsel import models as M
 from llm_featsel.data import cancer_key
-from llm_featsel.plotting.common import EXPERT_ROW, FS_ROW, MARKER_HATCH, MARKER_HATCH_LW, emphasize_rag
+from llm_featsel.plotting.common import BORROWED, BORROWED_MARK, EXPERT_ROW, FS_ROW, MARKER_HATCH, MARKER_HATCH_LW, emphasize_rag
 
 ROW_LABELS = {FS_ROW: "Forward selection", EXPERT_ROW: "Expert"}
 TARGET_LABELS = {
@@ -53,7 +53,8 @@ def group_breaks(rows: List[str]) -> List[int]:
 
 
 def row_label(r: str) -> str:
-    return ROW_LABELS.get(r, M.label(r))
+    """Display label; rows taken from another classifier's run carry BORROWED_MARK."""
+    return ROW_LABELS.get(r, M.label(r)) + (BORROWED_MARK if r in BORROWED else "")
 
 
 # ---------------------------------------------------------------------------
@@ -145,7 +146,7 @@ def overview_by_cancer(cells: pd.DataFrame, vmax: float = 2.5,
     rows = row_order(cells)
     piv = cells.groupby(["row", "cancer_type"])["z"].mean().unstack("cancer_type").reindex(rows)
     llm_rows = [r for r in rows if r not in ROW_LABELS and not M.is_rag(r)]
-    key, key_name = ((piv.loc[FS_ROW], "forward selection") if FS_ROW in rows
+    key, key_name = ((piv.loc[FS_ROW], row_label(FS_ROW).lower()) if FS_ROW in rows
                      else (piv.loc[llm_rows].mean(), "mean LLM"))
     mat = piv[key.sort_values(ascending=False, na_position="last").index].T
 
@@ -583,7 +584,8 @@ def expert_lines(summary: pd.DataFrame) -> plt.Figure:
                              zorder=5 if expert else 3)
                 ax.fill_between(d["k"], d["mean_auc"] - d["sd_auc"], d["mean_auc"] + d["sd_auc"],
                                 color=colour, alpha=0.12, linewidth=0)
-                handles.setdefault(f"{name} (± SD)", h)
+                mark = BORROWED_MARK if mtype in BORROWED else ""
+                handles.setdefault(f"{name}{mark} (± SD)", h)
             for _, r in er.iterrows():
                 if r["label"] in ("better", "worse"):
                     ax.annotate("↑" if r["label"] == "better" else "↓", (r["k"], r["mean_auc"]),
