@@ -41,8 +41,9 @@ def category_table(gene_status: pd.DataFrame, by: str, include_rescued: bool = F
     """
     Occurrences per group (by = "model" or "target") and category, plus
     total_returned (all returned strings, buffer included) and error_rate_pct.
-    Models are in the registry order (RAG runs last), targets alphabetical.
-    split_rag (by="target"): separate rows "<target> (RAG)" for the RAG answers.
+    Models are in the registry order with each RAG run directly after its model;
+    targets alphabetical. split_rag (by="target"): a row "<target> (RAG)" for the RAG
+    answers directly after each target.
     """
     gene_status = gene_status[gene_status["status"] != "no_dataset"]
     if split_rag and by != "model":
@@ -54,8 +55,8 @@ def category_table(gene_status: pd.DataFrame, by: str, include_rescued: bool = F
     tab["total_errors"] = tab[CATS].sum(axis=1)
     tab["total_returned"] = gene_status.groupby(by).size()
     tab["error_rate_pct"] = 100 * tab["total_errors"] / tab["total_returned"]
-    order = (M.sort_models(tab.index) if by == "model"
-             else sorted(tab.index, key=lambda i: (is_rag_label(i), i)))
+    order = (M.sort_models_paired(tab.index) if by == "model"
+             else sorted(tab.index, key=lambda i: (str(i).removesuffix(" (RAG)"), is_rag_label(i))))
     tab = tab.reindex(order)
     tab.index = [M.label(i) for i in tab.index] if by == "model" else tab.index
     return tab
@@ -83,9 +84,10 @@ def plot_stacked_bars(tab: pd.DataFrame, title: str, absolute: bool = True) -> p
     ax.set_yticks(range(n))
     ax.set_yticklabels(tab.index, fontsize=9)
     emphasize_rag(ax.get_yticklabels())
-    n_plain = sum(not is_rag_label(i) for i in tab.index)
-    if 0 < n_plain < n:
-        ax.axhline(n_plain - 0.5, color="#999999", linewidth=0.8, linestyle=":")
+    bounds = {b for i, lab in enumerate(tab.index) if is_rag_label(lab) for b in (i, i + 1)}
+    for b in sorted(bounds):                      # thin lines around each RAG row
+        if 0 < b < n:
+            ax.axhline(b - 0.5, color="#999999", linewidth=0.8, linestyle=":")
     ax.set_xlim(0, axis_max * 1.15)
     if absolute:
         ax.set_xlabel("Number of occurrences", fontsize=10)

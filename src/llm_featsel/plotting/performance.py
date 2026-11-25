@@ -11,7 +11,8 @@ summary table.
 
 z = (mean AUC - mean random AUC) / sd random AUC at the same (target, cancer, k).
 All overview heatmaps share one fixed colour scale (-vmax .. +vmax). RAG runs
-("<model> (RAG)", method_type "rag") form their own block after the LLMs; in the
+("<model> (RAG)", method_type "rag") follow their model directly, framed by thin grey
+lines (Fig 2a / 4a / 5a; the similarity figures keep a separate RAG block); in the
 scatter plots they share the colour of their model and are cross-hatched.
 """
 
@@ -41,14 +42,14 @@ K_MARKERS = ["s", "^", "D", "v", "P", "X"]
 
 
 def row_order(cells: pd.DataFrame) -> List[str]:
-    """LLMs, RAG runs, forward selection, expert."""
-    rows = M.sort_models(cells.loc[cells["method_type"].isin(["llm", "rag"]), "row"].unique())
+    """LLMs (each RAG run directly after its model), forward selection, expert."""
+    rows = M.sort_models_paired(cells.loc[cells["method_type"].isin(["llm", "rag"]), "row"].unique())
     return rows + [r for r in (FS_ROW, EXPERT_ROW) if r in set(cells["row"])]
 
 
 def group_breaks(rows: List[str]) -> List[int]:
-    """Indices where a new block starts: LLM | RAG | forward selection | expert."""
-    kind = ["rag" if M.is_rag(r) else (r if r in ROW_LABELS else "llm") for r in rows]
+    """Indices where a new block starts: LLMs (incl. RAG) | forward selection | expert."""
+    kind = [r if r in ROW_LABELS else "llm" for r in rows]
     return [i for i in range(1, len(rows)) if kind[i] != kind[i - 1]]
 
 
@@ -60,7 +61,8 @@ def row_label(r: str) -> str:
 # Overview heatmaps
 # ---------------------------------------------------------------------------
 
-def _heatmap(ax, mat: np.ndarray, norm: Normalize, separators: List[int], vertical: bool):
+def _heatmap(ax, mat: np.ndarray, norm: Normalize, separators: List[int], vertical: bool,
+             rag_lines: List[int] = ()):
     cmap = plt.get_cmap("RdYlGn").copy()
     cmap.set_bad("#e6e6e6")
     im = ax.imshow(np.ma.masked_invalid(mat), cmap=cmap, norm=norm, aspect="auto",
@@ -71,8 +73,12 @@ def _heatmap(ax, mat: np.ndarray, norm: Normalize, separators: List[int], vertic
             if not np.isnan(v):
                 ax.text(j, i, f"{v:+.1f}", ha="center", va="center", fontsize=6.5,
                         color="white" if abs(v) > 0.75 * norm.vmax else "black")
+    line = ax.axvline if vertical else ax.axhline
+    for s in rag_lines:              # thin grey lines around each RAG run
+        if s not in separators and 0 < s < (mat.shape[1] if vertical else mat.shape[0]):
+            line(s - 0.5, color="#888888", linewidth=1.0)
     for s in separators:
-        (ax.axvline if vertical else ax.axhline)(s - 0.5, color="black", linewidth=1.8)
+        line(s - 0.5, color="black", linewidth=1.8)
     ax.set_xticks(np.arange(-0.5, mat.shape[1], 1), minor=True)
     ax.set_yticks(np.arange(-0.5, mat.shape[0], 1), minor=True)
     ax.grid(which="minor", color="white", linewidth=0.6)
@@ -98,7 +104,8 @@ def overview_by_target_k(cells: pd.DataFrame, vmax: float = 2.5,
 
     fig, ax = plt.subplots(figsize=(0.36 * len(cols) + 2.4, 0.38 * len(rows) + 2.6))
     norm = Normalize(-vmax, vmax)
-    im = _heatmap(ax, piv.to_numpy(float), norm, group_breaks(rows), vertical=False)
+    im = _heatmap(ax, piv.to_numpy(float), norm, group_breaks(rows), vertical=False,
+                  rag_lines=M.rag_bounds(rows))
     note = expert_note and EXPERT_ROW in rows
     ax.set_yticks(range(len(rows)))
     ax.set_yticklabels([row_label(r) + ("*" if note and r == EXPERT_ROW else "") for r in rows],
@@ -150,7 +157,8 @@ def overview_by_cancer(cells: pd.DataFrame, vmax: float = 2.5,
     mat = piv[key.sort_values(ascending=False, na_position="last").index].T
 
     fig, ax = plt.subplots(figsize=(0.5 * len(rows) + 3.5, 0.3 * mat.shape[0] + 2.5))
-    im = _heatmap(ax, mat.to_numpy(float), Normalize(-vmax, vmax), group_breaks(rows), vertical=True)
+    im = _heatmap(ax, mat.to_numpy(float), Normalize(-vmax, vmax), group_breaks(rows), vertical=True,
+                  rag_lines=M.rag_bounds(rows))
     ax.set_yticks(range(mat.shape[0]))
     ax.set_yticklabels(mat.index, fontsize=9)
     ax.set_xticks(range(len(rows)))

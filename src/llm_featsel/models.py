@@ -110,4 +110,15 @@ def sort_key(token: str) -> Tuple[int, int, float, str]:
 
 
 def sort_models(tokens: Iterable[str]) -> List[str]:
+    """Registry order with all RAG runs as a block after the parametric models."""
     return sorted(set(tokens), key=sort_key)
+
+
+def sort_models_paired(tokens: Iterable[str]) -> List[str]:
+    """Registry order with every RAG run directly after its parametric model."""
+    return sorted(set(tokens), key=lambda t: sort_key(base_token(t))[1:] + (int(is_rag(t)),))
+
+
+def rag_bounds(tokens: List[str]) -> List[int]:
+    """Indices of the lines that enclose each RAG run (boundary before and after it)."""
+    return sorted({b for i, t in enumerate(tokens) if is_rag(t) for b in (i, i + 1)})

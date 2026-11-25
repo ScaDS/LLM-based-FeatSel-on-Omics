@@ -103,8 +103,8 @@ so the results do not depend on processing order or on `n_jobs`.
 | S | Fig. 5a for all cancer types; PubMed scatter over all LLMs; parametric → RAG per target | 04 | `supplement/S_overview_by_cancer_all`, `S_pubmed_scatter_*` |
 
 Each figure is also written as a CSV of the plotted values to `results/figures/tables/`.
-RAG runs appear as extra rows/columns "<model> (RAG)" in italics (their own block
-in the heatmaps); in scatter plots they share the colour of their model and are
+RAG runs appear as extra rows/columns "<model> (RAG)" in italics, directly after their
+model and framed by thin grey lines (Fig 2a, 4a, 5a; Fig 3 keeps a separate RAG block); in scatter plots they share the colour of their model and are
 cross-hatched.
 
 ## Methods in brief
