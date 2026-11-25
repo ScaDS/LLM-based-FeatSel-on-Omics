@@ -24,8 +24,8 @@ paths:
 # Temporary Nextcloud shares; to be replaced by the Zenodo record.
 # -----------------------------------------------------------------------------
 downloads:
-  data:    https://cloud.scadsai.uni-leipzig.de/public.php/dav/files/cJsY7kHegYQLo4g/?accept=zip
-  results: https://cloud.scadsai.uni-leipzig.de/public.php/dav/files/5JiS2JKxB5T2Z4n/?accept=zip
+  data:    https://cloud.scadsai.uni-leipzig.de/public.php/dav/files/7eLWjyzmepQXcNg/?accept=zip
+  results: https://cloud.scadsai.uni-leipzig.de/public.php/dav/files/ySJCF3T7YcN5sZn/?accept=zip
 
 # -----------------------------------------------------------------------------
 # Clinical targets. Key = target column in every dataset file.

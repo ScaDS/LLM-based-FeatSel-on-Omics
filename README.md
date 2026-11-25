@@ -53,7 +53,7 @@ python -m venv .venv && source .venv/bin/activate
 pip install -e ".[notebooks]"          # extras: [tabpfn] alternative classifier, [fs] forward selection, [rag] phase 1 RAG
 ```
 
-Then download the inputs and the archived results (about 4.8 GB + 0.2 GB):
+Then download the inputs and the archived results (about 5.5 GB + 0.6 GB unpacked):
 
 ```bash
 make download            # or: make download-data / make download-results
