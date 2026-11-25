@@ -23,7 +23,7 @@ results/
 │   ├── skipped_cells.csv         datasets not evaluated and why
 │   └── run_info.json             settings and package versions
 ├── figures/{main,supplement,tables}/   notebook outputs (PNG + PDF, source tables as CSV)
-└── logs/                         phase 1 failed requests, run logs
+└── logs/                         phase 1 failed requests (written locally, not archived)
 ```
 
 Response filename: `{model}{prompt_id}{k}{repeat}_{Cancer-Type}_{TARGET}_{dd_mm_YYYY_HH_MM_SS}.json`

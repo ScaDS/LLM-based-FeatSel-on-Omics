@@ -179,10 +179,8 @@ the notebooks.
   deterministic.
 * **Three answers per cell.** Every parametric (model, target, cancer type, k) cell has
   exactly 3 answers. Gemma 4 31B was originally queried 5 times per cell; 2 answers per cell
-  were removed at random (seed 42) before the analysis. The deleted filenames and the
-  script are in `results/logs/response_cleanup_2026-11-11.{log,py}`. Qwen 3.8 27B with RAG
-  had 4–6 answers per cell and was downsampled the same way
-  (`results/logs/rag_response_cleanup_2026-11-23.{log,py}`). `max_repeats: 3`
+  were removed at random (seed 42) before the analysis. Qwen 3.8 27B with RAG had 4–6
+  answers per cell and was downsampled the same way. `max_repeats: 3`
   (both analysis sections of the config) keeps models added later at 3 answers as well,
   chosen by timestamp, not by the repeat index in the filename, because re-runs reused
   indices (14 files share an index with another answer of the same cell).

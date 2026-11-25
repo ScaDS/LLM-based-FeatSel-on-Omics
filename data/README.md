@@ -15,7 +15,6 @@ data/
 │   └── pubmed_counts.csv         PubMed publications per cancer type (queried 2026-05-05)
 ├── baselines/
 │   ├── forward_selection.json    {target: {cancer type: [20 genes, selection order]}}
-│   ├── forward_selection_meta.json  CV AUC after every selection step per dataset
 │   └── expert_gene_selections.json  {target: {cancer type: entry or [entry, ...]}},
 │                                     entry = {expert, genes[rank, symbol, rationale]}, one per expert
 └── knowledge_packs/              optional prompt context, <TARGET>/<Cancer_Type>.md (not used yet)
@@ -35,11 +34,10 @@ every LLM response produced for it.
 |---|---|
 | `hgnc_complete_set.txt` | download https://storage.googleapis.com/public-download-files/hgnc/tsv/tsv/hgnc_complete_set.txt |
 | `pubmed_counts.csv` | `python -m llm_featsel.build_pubmed_counts` (counts drift as PubMed grows) |
-| `forward_selection.json` (+ `_meta.json`) | `pip install -e .[fs]` then `python -m llm_featsel.build_forward_selection` (~30 min per dataset on 12 cores) |
+| `forward_selection.json` | `pip install -e .[fs]` then `python -m llm_featsel.build_forward_selection` (~30 min per dataset on 12 cores; also writes `forward_selection_meta.json` with the CV AUC per step, informative only) |
 
 `expert_gene_selections.json` was curated by hand and cannot be regenerated.
 Four expert strings that are not HGNC symbols were replaced by a representative
 family member (the original is kept in `symbol_original`): ALDH1 → ALDH1A1,
 COL1A → COL1A1 (two lists), DNMT3 → DNMT3A. IFI40 has no clear counterpart and
-is left as written; it counts as a missing gene in the evaluation
-(`results/logs/expert_symbol_revision_2026-11-24.log`).
+is left as written; it counts as a missing gene in the evaluation.
