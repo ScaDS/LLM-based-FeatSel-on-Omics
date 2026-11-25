@@ -125,7 +125,6 @@ response_analysis:
   # cancer, k) cell; null = all. The archived corpus has exactly 3 answers per
   # cell (Gemma 4 31B and Qwen 3.8 27B RAG were downsampled from up to 6, see
   # results/logs/*response_cleanup_*); the cap keeps models added later comparable.
-  # Some GLM 5.3 Flash / DeepSeek V4.1 Flash RAG cells have only 1-2 answers.
   max_repeats: 3
   top_genes_consensus: 20
 

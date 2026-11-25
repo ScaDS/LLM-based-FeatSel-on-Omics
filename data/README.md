@@ -14,7 +14,8 @@ data/
 │   ├── hgnc_complete_set.txt     HGNC complete set (TSV)
 │   └── pubmed_counts.csv         PubMed publications per cancer type (queried 2026-05-05)
 ├── baselines/
-│   ├── forward_selection.json    {target: {cancer type: [10 genes, selection order]}}
+│   ├── forward_selection.json    {target: {cancer type: [20 genes, selection order]}}
+│   ├── forward_selection_meta.json  CV AUC after every selection step per dataset
 │   └── expert_gene_selections.json  {target: {cancer type: entry or [entry, ...]}},
 │                                     entry = {expert, genes[rank, symbol, rationale]}, one per expert
 └── knowledge_packs/              optional prompt context, <TARGET>/<Cancer_Type>.md (not used yet)
@@ -34,7 +35,7 @@ every LLM response produced for it.
 |---|---|
 | `hgnc_complete_set.txt` | download https://storage.googleapis.com/public-download-files/hgnc/tsv/tsv/hgnc_complete_set.txt |
 | `pubmed_counts.csv` | `python -m llm_featsel.build_pubmed_counts` (counts drift as PubMed grows) |
-| `forward_selection.json` | `pip install -e .[fs]` then `python -m llm_featsel.build_forward_selection` (hours) |
+| `forward_selection.json` (+ `_meta.json`) | `pip install -e .[fs]` then `python -m llm_featsel.build_forward_selection` (~30 min per dataset on 12 cores) |
 
 `expert_gene_selections.json` was curated by hand and cannot be regenerated.
 Four expert strings that are not HGNC symbols were replaced by a representative
