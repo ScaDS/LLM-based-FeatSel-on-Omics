@@ -3,7 +3,7 @@ Figures 4 and 5 (performance against the random null), built from the phase 2b
 summary table.
 
   overview_by_target_k   methods x (target, k): mean z over cancer types
-  overview_by_cancer     cancer types x methods: mean z over targets and k
+  overview_by_cancer     methods x cancer types: mean z over targets and k
   size_scaling           open-weight models: z vs log10(parameters)
   pubmed_scatter         cancer types: mean LLM z vs PubMed publication count
   pubmed_rag_scatter     the same for the models with a RAG run: parametric -> RAG arrow
@@ -138,9 +138,10 @@ def overview_by_target_k(cells: pd.DataFrame, vmax: float = 2.5,
 def overview_by_cancer(cells: pd.DataFrame, vmax: float = 2.5,
                        cancers: Optional[List[str]] = None) -> Tuple[plt.Figure, pd.DataFrame]:
     """
-    Rows = cancer types (best forward selection first), columns = methods; mean z over
+    Rows = methods, columns = cancer types (best forward selection first); mean z over
     target x k. cancers: show only these cancer types (matched with cancer_key); the
-    title and axis label then say that it is a selection.
+    title and axis label then say that it is a selection. The returned table has
+    cancer types as rows and methods as columns.
     """
     n_all = cells["cancer_type"].map(cancer_key).nunique()
     if cancers is not None:
@@ -156,21 +157,23 @@ def overview_by_cancer(cells: pd.DataFrame, vmax: float = 2.5,
                      else (piv.loc[llm_rows].mean(), "mean LLM"))
     mat = piv[key.sort_values(ascending=False, na_position="last").index].T
 
-    fig, ax = plt.subplots(figsize=(0.5 * len(rows) + 3.5, 0.3 * mat.shape[0] + 2.5))
-    im = _heatmap(ax, mat.to_numpy(float), Normalize(-vmax, vmax), group_breaks(rows), vertical=True,
+    # plotted like Fig 4a: methods as rows, cancer types as columns
+    n_c = mat.shape[0]
+    fig, ax = plt.subplots(figsize=(0.42 * n_c + 3.0, 0.38 * len(rows) + 2.6))
+    im = _heatmap(ax, mat.T.to_numpy(float), Normalize(-vmax, vmax), group_breaks(rows), vertical=False,
                   rag_lines=M.rag_bounds(rows))
-    ax.set_yticks(range(mat.shape[0]))
-    ax.set_yticklabels(mat.index, fontsize=9)
-    ax.set_xticks(range(len(rows)))
-    ax.set_xticklabels([row_label(r) for r in rows], rotation=55, ha="right", fontsize=9)
-    emphasize_rag(ax.get_xticklabels())
-    subset = mat.shape[0] < n_all
-    ax.set_ylabel(f"{'Selected c' if subset else 'C'}ancer types (sorted by {key_name} z-score)",
+    ax.set_yticks(range(len(rows)))
+    ax.set_yticklabels([row_label(r) for r in rows], fontsize=9)
+    emphasize_rag(ax.get_yticklabels())
+    ax.set_xticks(range(n_c))
+    ax.set_xticklabels(mat.index, rotation=55, ha="right", fontsize=9)
+    subset = n_c < n_all
+    ax.set_xlabel(f"{'Selected c' if subset else 'C'}ancer types (sorted by {key_name} z-score)",
                   fontsize=10)
-    scope = f"\nselection of {mat.shape[0]} of {n_all} cancer types" if subset else ""
+    scope = f"\nselection of {n_c} of {n_all} cancer types" if subset else ""
     ax.set_title("Performance over random baseline per cancer type\n"
                  f"(mean z over targets and gene counts k){scope}", fontsize=11, fontweight="bold")
-    fig.colorbar(im, ax=ax, fraction=0.04, pad=0.02, extend="both").set_label(
+    fig.colorbar(im, ax=ax, fraction=0.025, pad=0.01, extend="both").set_label(
         "z-score over random baseline", fontsize=9)
     return fig, mat
 
