@@ -17,6 +17,12 @@ data/
 │   ├── forward_selection.json    {target: {cancer type: [20 genes, selection order]}}
 │   └── expert_gene_selections.json  {target: {cancer type: entry or [entry, ...]}},
 │                                     entry = {expert, genes[rank, symbol, rationale]}, one per expert
+├── context/                      RAG literature corpus (Fig. S1, notebook 05), one folder per combination;
+│                                 NOT in the public archive (publisher copyright)
+│   ├── <NN>-<cancer-slug>-<outcome>/task.json          search objective and collected documents
+│   ├── <NN>-<cancer-slug>-<outcome>/<document-id>/     metadata.json (identifiers, relevance scores),
+│   │                                                   document.md (text that is chunked), document.pdf
+│   └── _cache/                                         collector cache, not read by phase 1
 └── knowledge_packs/              optional prompt context, <TARGET>/<Cancer_Type>.md (not used yet)
 ```
 

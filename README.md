@@ -7,17 +7,21 @@ feature names. The selected genes are then evaluated by cross-validated AUC on
 TCGA RNA-seq data and compared with random genes, a data-driven forward selection
 and expert-curated lists. Four of the models are additionally queried with
 retrieval-augmented generation (RAG): the prompt then also contains passages
-retrieved from cancer research publications on the task.
+retrieved from cancer research publications on the same cancer type and outcome.
 
 * 9 LLMs (Gemma 4, Qwen, GLM, DeepSeek and Gemini families)
 * 4 of them also with RAG (Gemma 4 26B-A4B, Qwen 3.8 27B, GLM 5.3 Flash, DeepSeek V4.1 Flash)
-* 32 TCGA cancer types × 4 clinical targets (PFS status, TMB, pathological N- and M-stage)
+* 32 TCGA cancer types × 4 clinical targets (PFS status, TMB, pathological N- and M-stage):
+  102 combinations of cancer type and target, 99 of them evaluable
 * k ∈ {1, 3, 5, 10, 20} genes, 3 independent queries per cell: 13,770 parametric and
   6,120 RAG responses (19,890 in total)
+* Baselines: 15 random gene sets, data-driven forward selection (20 genes) and 18 lists
+  of five cancer research experts for 14 combinations
 
 This repository contains the code that produces every result and figure of the
 paper from the archived LLM responses. Data and results are not in git; `make download`
-fetches them (see [Setup](#setup)). Final archive: **[Zenodo DOI: TODO]**.
+fetches them (see [Setup](#setup)) from the Zenodo record
+[10.5281/zenodo.24717673](https://doi.org/10.5281/zenodo.24717673).
 
 ## Pipeline
 
@@ -53,19 +57,21 @@ python -m venv .venv && source .venv/bin/activate
 pip install -e ".[notebooks]"          # extras: [tabpfn] alternative classifier, [fs] forward selection, [rag] phase 1 RAG
 ```
 
-Then download the inputs and the archived results (about 5.5 GB + 0.6 GB unpacked):
+Then download the inputs and the archived results (about 4.6 GB + 0.6 GB unpacked):
 
 ```bash
 make download            # or: make download-data / make download-results
 ```
 
-This fetches two zip archives and unpacks them into `data/` and `results/`
+This fetches two zip archives from the
+[Zenodo record](https://doi.org/10.5281/zenodo.24717673) and unpacks them into `data/` and `results/`
 (layout in [data/README.md](data/README.md) and [results/README.md](results/README.md)),
 then runs `make check-data`, which lists anything still missing. Local files that
 differ from the archive are never overwritten unless you pass
 `make download DOWNLOAD_ARGS=--force`. The URLs are in the `downloads` section of
-[config/experiment.yaml](config/experiment.yaml). They currently point to Nextcloud
-shares and will be replaced by the Zenodo record.
+[config/experiment.yaml](config/experiment.yaml). The record also holds the assembled
+paper figures (`Final_figures.zip`). The RAG literature corpus (`data/context/`) is not
+included for copyright reasons (see [Methods in brief](#methods-in-brief)).
 
 ## Reproducing the results
 
@@ -86,8 +92,11 @@ deterministic for a given seed (`evaluation.seed: 42`). The seeds of every CV sp
 and every random gene draw are derived from the seed and the identity of the task,
 so the results do not depend on processing order or on `n_jobs`.
 
-| Figure | Content | Notebook | Output (`results/figures/`) |
+Figure numbers follow the manuscript. Notebooks are in [notebooks/](notebooks/).
+
+| Figure | Content | Source | Output (`results/figures/`) |
 |---|---|---|---|
+| 1 | Study design (hand-drawn, numbers written in the script) | `scripts/make_fig1_overview.py` | `main/fig1_overview.svg` (PNG rendered from it) |
 | 2a | Error categories of returned gene symbols per model | 01 | `main/fig2a_error_categories_per_model` |
 | 2b | Top 5 gene strings per error category | 01 | `main/fig2b_top_error_genes_all_models` |
 | 3a | Cross-model Jaccard similarity (diagonal: repeat consistency) | 02 | `main/fig3a_jaccard_cross_model_all_targets` |
@@ -96,13 +105,22 @@ so the results do not depend on processing order or on `n_jobs`.
 | 4b | Open-weight model size vs performance | 03 | `main/fig4b_open_weight_size_scaling` |
 | 5a | z-score per cancer type and method (14 selected cancer types) | 04 | `main/fig5a_overview_by_cancer` |
 | 5b | PubMed research volume vs performance, parametric → RAG (all cancer types) | 04 | `main/fig5b_pubmed_scatter_all_targets` |
-| S | Error shares per model/target, top 5 per model | 01 | `supplement/S_error_*`, `S_top_error_genes_*` |
-| S | Jaccard and consensus per target | 02 | `supplement/S_jaccard_*`, `S_gene_consensus_*` |
-| S | Top 20 expert-survey genes per expert vs mean LLM selection frequency without / with RAG | 02 | `supplement/S_expert_gene_overlap` |
-| S | Size vs performance per target; expert line plots (one column per expert, LLMs bundled without / with RAG) | 03 | `supplement/S_open_weight_size_scaling_*`, `S_expert_comparison_lines` |
-| S | Fig. 5a for all cancer types; PubMed scatter over all LLMs; parametric → RAG per target | 04 | `supplement/S_overview_by_cancer_all`, `S_pubmed_scatter_*` |
+| S1 | RAG literature corpus: papers and full-text share per combination, relevance, publication year, document length | 05 | shown in the notebook only (needs `data/context/`, not in the archive for copyright reasons) |
+| S2 | Error categories per target, without / with RAG | 01 | `supplement/S_error_categories_per_target_absolute` |
+| S3 | Top 20 expert-survey genes per expert vs mean LLM selection frequency without / with RAG | 02 | `supplement/S_expert_gene_overlap` |
+| S4 | Expert lists vs LLMs, forward selection and random genes (one column per expert) | 03 | `supplement/S_expert_comparison_lines` |
+| S5 | Open-weight model size vs performance, A) M-stage B) PFS C) N-stage D) TMB | 03 | `supplement/S_open_weight_size_scaling_{PATH_M_STAGE,PFS_STATUS,PATH_N_STAGE,TMB_NONSYNONYMOUS}` |
+| S6 | Fig. 5a for all 32 cancer types | 04 | `supplement/S_overview_by_cancer_all` |
 
-Each figure is also written as a CSV of the plotted values to `results/figures/tables/`.
+Additional figures that are not in the manuscript: error shares per model and per target
+(relative), top 5 error strings per model (01, `supplement/S_error_*`,
+`supplement/top_error_genes_per_model/`), Jaccard and consensus per target (02,
+`supplement/S_jaccard_*`, `S_gene_consensus_*`), and PubMed scatter over all LLMs or per
+target (04, `supplement/S_pubmed_scatter_*`).
+
+Each figure is also written as a CSV of the plotted values to `results/figures/tables/`;
+`significance_counts.csv` (notebook 03) counts per method the tasks (target × cancer
+type × k) that are significantly better, not different or worse than random.
 RAG runs appear as extra rows/columns "<model> (RAG)" in italics, directly after their
 model and framed by thin grey lines (Fig 2a, 4a, 5a; Fig 3 keeps a separate RAG block); in scatter plots they share the colour of their model and are
 cross-hatched.
@@ -114,9 +132,21 @@ the cancer type and k + buffer genes (buffer 1/2/3/5/10 for k = 1/3/5/10/20). Th
 models are asked for strict JSON output (`rank`, `hugo_gene_symbol`, `rationale`)
 with provider-default sampling. The raw provider response is stored unchanged.
 
+**Literature corpus.** For each of the 102 combinations of cancer type and target, an
+LLM-assisted search (gpt-4o-mini generating PubMed and OpenAlex queries, relevance
+screening on title and abstract, up to three rounds) collected 41–130 publications
+(10,371 publication–combination assignments, 8,154 distinct documents). Open-access full
+text is stored where available, otherwise the abstract (`data/context/`; layout and
+statistics in notebook 05, Fig. S1). The corpus was built once, before and independently
+of the gene-selection requests; the collection code is not part of this repository.
+Because the publications are under the copyright of their publishers and authors, the
+corpus is not part of the data archive; the RAG responses built from it are
+(`results/responses_rag/`), so everything except notebook 05 (Fig. S1) and new RAG
+inference runs can be reproduced from the archives.
+
 **RAG (Phase 1, `phase1_inference_rag`).** Same request matrix and templates. LlamaIndex
-chunks the publications collected for the task (`data/context/`, cancer type ×
-target), embeds them locally (`BAAI/bge-small-en-v1.5`) and inserts the 8 best-matching
+chunks the publications collected for the combination (`data/context/`, cancer type ×
+target) into passages of 512 tokens (overlap 64), embeds them locally (`BAAI/bge-small-en-v1.5`) and inserts the 8 best-matching
 passages (at most one per paper) as knowledge context (`inference_rag` in the config).
 Phase 2 reads these answers as an extra condition: model token `<model>__rag`,
 method type `rag`.
@@ -145,9 +175,11 @@ identical folds.
 
 **Baselines.** *Forward selection*: 20 genes chosen by sequential forward selection
 (logistic regression, CV ROC-AUC, all ~16k genes per step) on the full dataset. It is an
-optimistic, data-leaking upper reference, not a fair competitor. *Expert*: ranked lists curated by five domain experts for 14
-(target, cancer type) problems, evaluated at every k up to the number of list genes
-found in the dataset. Where several experts answered the same problem, each list is
+optimistic, data-leaking upper reference, not a fair competitor. *Expert*: 18 ranked
+lists of up to 10 genes from five cancer research experts for 14 combinations of cancer
+type and target (survey form in the manuscript, Supplementary Box S1), evaluated at every
+k up to the number of list genes found in the dataset. Where several experts answered the
+same combination, each list is
 evaluated on its own against the shared random null. The overview figures (4a, 5a)
 show the mean over all expert lists in one row; the supplementary line plots show
 each list separately.
@@ -210,10 +242,19 @@ src/llm_featsel/
   ml.py  hgnc.py  responses.py  data.py  models.py  seeding.py  config.py
   build_forward_selection.py  build_pubmed_counts.py   (regenerate reference inputs)
   plotting/                   figure functions used by the notebooks
-notebooks/                    01–04, one per main-text figure (+ its supplement), committed with outputs
+scripts/make_fig1_overview.py Figure 1 (hand-drawn SVG)
+notebooks/                    01–04, one per main-text figure 2–5 (+ its supplement);
+                              05, RAG literature corpus (Fig. S1); committed with outputs
 data/  results/               not versioned, see their README files
 ```
 
 ## Citation and license
 
-TODO: add the paper reference, `CITATION.cff` and a license.
+Paper: TODO (reference once published).
+
+Data and results: Fröhlich M, Hofer M, Franceschi A, Molinari C, Kreuz M, Ulivi P,
+Bencivenga M, Ewald J. Extended data and results for study: Learnings from
+Knowledge-Driven Gene Selection with Large Language Models for Cancer Research. Zenodo.
+https://doi.org/10.5281/zenodo.24717673 (CC BY 4.0)
+
+Code: Apache License 2.0, see [LICENSE](LICENSE).

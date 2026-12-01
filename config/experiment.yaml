@@ -21,11 +21,11 @@ paths:
 # -----------------------------------------------------------------------------
 # Archives of data/ and results/ (zip files whose top-level folder is data/ or
 # results/), fetched by `make download` (src/llm_featsel/download.py).
-# Temporary Nextcloud shares; to be replaced by the Zenodo record.
+# Zenodo record https://doi.org/10.5281/zenodo.24717673
 # -----------------------------------------------------------------------------
 downloads:
-  data:    https://cloud.scadsai.uni-leipzig.de/public.php/dav/files/7eLWjyzmepQXcNg/?accept=zip
-  results: https://cloud.scadsai.uni-leipzig.de/public.php/dav/files/ySJCF3T7YcN5sZn/?accept=zip
+  data:    https://zenodo.org/records/24717673/files/data.zip?download=1
+  results: https://zenodo.org/records/24717673/files/results.zip?download=1
 
 # -----------------------------------------------------------------------------
 # Clinical targets. Key = target column in every dataset file.
