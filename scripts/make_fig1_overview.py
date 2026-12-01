@@ -316,7 +316,7 @@ for i, name in enumerate(["gemma-color", "qwen-color", "zai", "deepseek-color", 
     add(f'<circle cx="{lx_ + 18}" cy="{196}" r="22" fill="#FFFFFF" stroke="#DCE3EC"/>')
     logo(name, lx_ + 4, 182, 28)
 text(1310, 240, "open-weight (5–748 B) and proprietary; 4 also with RAG", 13, MUTED, "normal", "start")
-for sx, num, lab in [(1180, "32", "cancer types"), (1388, "4", "outcomes"), (1540, "19,564", "answers")]:
+for sx, num, lab in [(1180, "32", "cancer types"), (1388, "4", "outcomes"), (1540, "19,890", "answers")]:
     text(sx, 312, num, 40, LLM, "bold", "start")
     text(sx + {1: 25, 2: 49, 6: 124}[len(num)] + 12, 308, lab, 18, MUTED, "normal", "start")
 
