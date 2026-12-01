@@ -105,7 +105,7 @@ Figure numbers follow the manuscript. Notebooks are in [notebooks/](notebooks/).
 | 4b | Open-weight model size vs performance | 03 | `main/fig4b_open_weight_size_scaling` |
 | 5a | z-score per cancer type and method (14 selected cancer types) | 04 | `main/fig5a_overview_by_cancer` |
 | 5b | PubMed research volume vs performance, parametric → RAG (all cancer types) | 04 | `main/fig5b_pubmed_scatter_all_targets` |
-| S1 | RAG literature corpus: papers and full-text share per combination, relevance, publication year, document length | 05 | shown in the notebook only (needs `data/context/`, not in the archive for copyright reasons) |
+| S1 | RAG literature corpus: papers and full-text share per combination, relevance, publication year, document length | 05 | shown in the notebook only (needs `data/context/`, not in the archive for copyright reasons; `make figures` skips the notebook without it) |
 | S2 | Error categories per target, without / with RAG | 01 | `supplement/S_error_categories_per_target_absolute` |
 | S3 | Top 20 expert-survey genes per expert vs mean LLM selection frequency without / with RAG | 02 | `supplement/S_expert_gene_overlap` |
 | S4 | Expert lists vs LLMs, forward selection and random genes (one column per expert) | 03 | `supplement/S_expert_comparison_lines` |
@@ -249,8 +249,6 @@ data/  results/               not versioned, see their README files
 ```
 
 ## Citation and license
-
-Paper: TODO (reference once published).
 
 Data and results: Fröhlich M, Hofer M, Franceschi A, Molinari C, Kreuz M, Ulivi P,
 Bencivenga M, Ewald J. Extended data and results for study: Learnings from

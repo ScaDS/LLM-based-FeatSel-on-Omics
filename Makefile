@@ -54,6 +54,9 @@ evaluation:
 figures:
 	@for nb in $(NOTEBOOKS); do \
 	    echo "== $$nb"; \
+	    case $$nb in *05_rag_context_corpus*) if [ ! -d data/context ]; then \
+	        echo "   skipped: data/context/ not available (not in the public archive); committed outputs kept"; \
+	        continue; fi;; esac; \
 	    LLMFS_CONFIG=$(CONFIG) $(PY) -m jupyter nbconvert --to notebook --execute --inplace --ExecutePreprocessor.record_timing=False $$nb || exit 1; \
 	done
 
