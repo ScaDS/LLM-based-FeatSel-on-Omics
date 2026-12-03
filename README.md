@@ -70,8 +70,9 @@ then runs `make check-data`, which lists anything still missing. Local files tha
 differ from the archive are never overwritten unless you pass
 `make download DOWNLOAD_ARGS=--force`. The URLs are in the `downloads` section of
 [config/experiment.yaml](config/experiment.yaml). The record also holds the assembled
-paper figures (`Final_figures.zip`). The RAG literature corpus (`data/context/`) is not
-included for copyright reasons (see [Methods in brief](#methods-in-brief)).
+paper figures (`Final_figures.zip`). The RAG literature corpus (`data/context/`,
+the PDFs and abstracts) is not included for now: the rights in that text are not
+settled (see [Methods in brief](#methods-in-brief)).
 
 ## Reproducing the results
 
@@ -105,7 +106,7 @@ Figure numbers follow the manuscript. Notebooks are in [notebooks/](notebooks/).
 | 4b | Open-weight model size vs performance | 03 | `main/fig4b_open_weight_size_scaling` |
 | 5a | z-score per cancer type and method (14 selected cancer types) | 04 | `main/fig5a_overview_by_cancer` |
 | 5b | PubMed research volume vs performance, parametric → RAG (all cancer types) | 04 | `main/fig5b_pubmed_scatter_all_targets` |
-| S1 | RAG literature corpus: papers and full-text share per combination, relevance, publication year, document length | 05 | shown in the notebook only (needs `data/context/`, not in the archive for copyright reasons; `make figures` skips the notebook without it) |
+| S1 | RAG literature corpus: papers and full-text share per combination, relevance, publication year, document length | 05 | shown in the notebook only (needs `data/context/`; the PDFs and abstracts are not in the archive for now, because the rights in them are not settled; `make figures` skips the notebook without it) |
 | S2 | Error categories per target, without / with RAG | 01 | `supplement/S_error_categories_per_target_absolute` |
 | S3 | Top 20 expert-survey genes per expert vs mean LLM selection frequency without / with RAG | 02 | `supplement/S_expert_gene_overlap` |
 | S4 | Expert lists vs LLMs, forward selection and random genes (one column per expert) | 03 | `supplement/S_expert_comparison_lines` |
@@ -133,14 +134,16 @@ models are asked for strict JSON output (`rank`, `hugo_gene_symbol`, `rationale`
 with provider-default sampling. The raw provider response is stored unchanged.
 
 **Literature corpus.** For each of the 102 combinations of cancer type and target, an
-LLM-assisted search (gpt-4o-mini generating PubMed and OpenAlex queries, relevance
-screening on title and abstract, up to three rounds) collected 41–130 publications
-(10,371 publication–combination assignments, 8,154 distinct documents). Open-access full
+LLM-assisted search collected 41–130 publications
+(10,371 publication–combination assignments, 8,154 distinct documents). Search dates,
+queries, the relevance prompt, the directness labels, the score thresholds,
+deduplication and full-text handling are recorded in
+[literature_retrieval.md](literature_retrieval.md). Open-access full
 text is stored where available, otherwise the abstract (`data/context/`; layout and
 statistics in notebook 05, Fig. S1). The corpus was built once, before and independently
 of the gene-selection requests; the collection code is not part of this repository.
-Because the publications are under the copyright of their publishers and authors, the
-corpus is not part of the data archive; the RAG responses built from it are
+The PDFs and abstracts are not part of the data archive for now, because the rights
+in them are not settled. The RAG responses built from the corpus are
 (`results/responses_rag/`), so everything except notebook 05 (Fig. S1) and new RAG
 inference runs can be reproduced from the archives.
 
